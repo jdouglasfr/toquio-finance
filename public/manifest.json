@@ -1,0 +1,18 @@
+{
+  "name": "Tóquio — Agente Financeira IA",
+  "short_name": "Tóquio IA",
+  "description": "Sua assistente financeira pessoal com Open Finance, controle de dívidas, metas e inteligência multimodal.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#060B14",
+  "theme_color": "#060B14",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/avatar-toquio.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}

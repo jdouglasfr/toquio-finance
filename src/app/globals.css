@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #060b14;
+  --surface: #0d1522;
+  --surface-elevated: #111c2e;
+  --border: #1a2639;
+  --track: #1e293b;
+  --text: #f8fafc;
+  --muted: #94a3b8;
+  --accent: #0ea5e9;
+  --accent-bright: #22d3ee;
+  --teal: #2dd4bf;
+  --emerald: #10b981;
+}
+
+html.light {
+  --bg: #f1f5f9;
+  --surface: #ffffff;
+  --surface-elevated: #f8fafc;
+  --border: #cbd5e1;
+  --track: #e2e8f0;
+  --text: #0f172a;
+  --muted: #475569;
+  --accent: #0369a1;
+  --accent-bright: #0e7490;
+  --teal: #0f766e;
+  --emerald: #047857;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.card-surface {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(34, 211, 238, 0.45);
+}
