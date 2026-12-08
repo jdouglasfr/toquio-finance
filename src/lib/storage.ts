@@ -8,6 +8,7 @@ import type {
   GoalItem,
   ManualTransaction,
   ReserveItem,
+  WatchlistItem,
 } from "./types";
 
 interface LocalStore {
@@ -19,6 +20,8 @@ interface LocalStore {
   hiddenAccountIds: string[];
   accountAliases: Record<string, string>;
   monthlyBudget: number | null;
+  watchlist?: WatchlistItem[];
+  watchlistSeeded?: boolean;
 }
 
 const DATA_DIR = path.join(process.cwd(), ".data");
@@ -133,6 +136,15 @@ async function ensurePostgresTables() {
           institution TEXT NOT NULL DEFAULT '',
           balance DOUBLE PRECISION NOT NULL DEFAULT 0,
           updated_at TEXT NOT NULL
+        )
+      `;
+      await sql`
+        CREATE TABLE IF NOT EXISTS toquio_watchlist (
+          id TEXT PRIMARY KEY,
+          symbol TEXT NOT NULL,
+          label TEXT NOT NULL,
+          category TEXT NOT NULL DEFAULT 'Ações BR',
+          created_at TEXT NOT NULL
         )
       `;
     })().catch((err) => {
@@ -762,5 +774,112 @@ export async function deleteReserve(id: string): Promise<void> {
   }
   const store = await readLocalStore();
   store.reserves = store.reserves.filter((r) => r.id !== id);
+  await writeLocalStore(store);
+}
+
+const DEFAULT_WATCHLIST: Array<Omit<WatchlistItem, "id" | "createdAt">> = [
+  { symbol: "BMFBOVESPA:IBOV", label: "Ibovespa", category: "Índices" },
+  { symbol: "FX_IDC:USDBRL", label: "Dólar (USD/BRL)", category: "Câmbio" },
+  { symbol: "BINANCE:BTCUSDT", label: "Bitcoin", category: "Cripto" },
+  { symbol: "BMFBOVESPA:PETR4", label: "PETR4", category: "Ações BR" },
+  { symbol: "BMFBOVESPA:MXRF11", label: "MXRF11", category: "FIIs" },
+  { symbol: "NASDAQ:NVDA", label: "NVIDIA", category: "Exterior" },
+];
+
+export async function listWatchlist(): Promise<WatchlistItem[]> {
+  const url = getDatabaseUrl();
+  if (url) {
+    await ensurePostgresTables();
+    const sql = neon(url);
+    const seededRows = await sql`SELECT value FROM toquio_settings WHERE key = 'watchlist_seeded'`;
+    const rows = await sql`SELECT * FROM toquio_watchlist ORDER BY created_at ASC`;
+    if (rows.length === 0 && seededRows.length === 0) {
+      const now = Date.now();
+      const seeded: WatchlistItem[] = [];
+      for (let i = 0; i < DEFAULT_WATCHLIST.length; i++) {
+        const d = DEFAULT_WATCHLIST[i];
+        const item: WatchlistItem = {
+          ...d,
+          id: crypto.randomUUID(),
+          createdAt: new Date(now + i).toISOString(),
+        };
+        await sql`
+          INSERT INTO toquio_watchlist (id, symbol, label, category, created_at)
+          VALUES (${item.id}, ${item.symbol}, ${item.label}, ${item.category}, ${item.createdAt})
+        `;
+        seeded.push(item);
+      }
+      await sql`
+        INSERT INTO toquio_settings (key, value, updated_at)
+        VALUES ('watchlist_seeded', '1', ${new Date().toISOString()})
+        ON CONFLICT (key) DO NOTHING
+      `;
+      return seeded;
+    }
+    return rows.map((r) => ({
+      id: String(r.id),
+      symbol: String(r.symbol),
+      label: String(r.label),
+      category: (String(r.category || "Ações BR") as WatchlistItem["category"]),
+      createdAt: String(r.created_at),
+    }));
+  }
+  const store = await readLocalStore();
+  if (!store.watchlistSeeded && (!store.watchlist || store.watchlist.length === 0)) {
+    const now = Date.now();
+    store.watchlist = DEFAULT_WATCHLIST.map((d, i) => ({
+      ...d,
+      id: crypto.randomUUID(),
+      createdAt: new Date(now + i).toISOString(),
+    }));
+    store.watchlistSeeded = true;
+    await writeLocalStore(store);
+  }
+  return store.watchlist || [];
+}
+
+export async function addWatchlistItem(
+  input: Omit<WatchlistItem, "id" | "createdAt">
+): Promise<WatchlistItem> {
+  const normalizedSymbol = input.symbol.trim().toUpperCase();
+  const existing = await listWatchlist();
+  const dup = existing.find((w) => w.symbol.toUpperCase() === normalizedSymbol);
+  if (dup) return dup;
+
+  const item: WatchlistItem = {
+    id: crypto.randomUUID(),
+    symbol: normalizedSymbol,
+    label: input.label.trim() || normalizedSymbol,
+    category: input.category,
+    createdAt: new Date().toISOString(),
+  };
+
+  const url = getDatabaseUrl();
+  if (url) {
+    await ensurePostgresTables();
+    const sql = neon(url);
+    await sql`
+      INSERT INTO toquio_watchlist (id, symbol, label, category, created_at)
+      VALUES (${item.id}, ${item.symbol}, ${item.label}, ${item.category}, ${item.createdAt})
+    `;
+    return item;
+  }
+  const store = await readLocalStore();
+  store.watchlist = [...(store.watchlist || []), item];
+  store.watchlistSeeded = true;
+  await writeLocalStore(store);
+  return item;
+}
+
+export async function deleteWatchlistItem(id: string): Promise<void> {
+  const url = getDatabaseUrl();
+  if (url) {
+    await ensurePostgresTables();
+    const sql = neon(url);
+    await sql`DELETE FROM toquio_watchlist WHERE id = ${id}`;
+    return;
+  }
+  const store = await readLocalStore();
+  store.watchlist = (store.watchlist || []).filter((w) => w.id !== id);
   await writeLocalStore(store);
 }

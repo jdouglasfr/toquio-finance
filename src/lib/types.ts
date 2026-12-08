@@ -227,3 +227,29 @@ export interface ChatMessage {
   audioTranscript?: string;
   widgets?: ChatWidget[];
 }
+
+export interface WatchlistItem {
+  id: string;
+  symbol: string; // e.g. "BMFBOVESPA:PETR4", "BINANCE:BTCUSDT", "FX_IDC:USDBRL"
+  label: string; // e.g. "PETR4", "Bitcoin", "Dólar"
+  category: "Ações BR" | "FIIs" | "Cripto" | "Exterior" | "Índices" | "Câmbio";
+  createdAt: string;
+}
+
+export interface MarketQuote {
+  value: number;
+  changePct: number | null;
+  label: string;
+  date?: string;
+}
+
+export interface MarketMacroData {
+  usdBrl: MarketQuote | null;
+  eurBrl: MarketQuote | null;
+  btcBrl: MarketQuote | null;
+  btcUsd: MarketQuote | null;
+  selic: MarketQuote | null;
+  cdi: MarketQuote | null;
+  ipca12m: MarketQuote | null;
+  updatedAt: string;
+}

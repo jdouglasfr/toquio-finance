@@ -13,6 +13,7 @@ import {
   Settings,
   Sun,
   Target,
+  TrendingUp,
   Wallet,
 } from "lucide-react";
 import { formatBRL } from "@/lib/format";
@@ -22,16 +23,26 @@ import { DebtsTab } from "./DebtsTab";
 import { ExpensesTab } from "./ExpensesTab";
 import { GoalsTab } from "./GoalsTab";
 import { InvestmentsTab } from "./InvestmentsTab";
+import { MarketTab } from "./MarketTab";
 import { OverviewTab } from "./OverviewTab";
 import { SettingsTab } from "./SettingsTab";
 
-type TabId = "overview" | "chat" | "expenses" | "investments" | "debts" | "goals" | "settings";
+type TabId =
+  | "overview"
+  | "chat"
+  | "expenses"
+  | "investments"
+  | "market"
+  | "debts"
+  | "goals"
+  | "settings";
 
 const NAV_ITEMS: Array<{ id: TabId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: "overview", label: "Visão Geral", icon: Home },
   { id: "chat", label: "Chat Tóquio", icon: MessageSquareText },
   { id: "expenses", label: "Gastos", icon: Wallet },
   { id: "investments", label: "Investimentos", icon: PieIcon },
+  { id: "market", label: "Mercado", icon: TrendingUp },
   { id: "debts", label: "Fixos & Dívidas", icon: CreditCard },
   { id: "goals", label: "Metas & Cofrinhos", icon: Target },
 ];
@@ -44,7 +55,18 @@ export function ToquioApp({ onLogout }: { onLogout: () => void }) {
   const [refreshing, setRefreshing] = useState(false);
   const [lightMode, setLightMode] = useState(false);
   const [showAlerts, setShowAlerts] = useState(false);
+  const [pendingChatPrompt, setPendingChatPrompt] = useState<string | null>(null);
   const alertsContainerRef = useRef<HTMLDivElement>(null);
+
+  const handleAskToquio = useCallback((prompt: string) => {
+    setPendingChatPrompt(prompt);
+    setShowAlerts(false);
+    setActiveTab("chat");
+  }, []);
+
+  const clearPendingPrompt = useCallback(() => {
+    setPendingChatPrompt(null);
+  }, []);
 
   const loadSnapshot = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -315,12 +337,23 @@ export function ToquioApp({ onLogout }: { onLogout: () => void }) {
                 />
               )}
               {activeTab === "chat" && (
-                <ChatTab onDataMutated={() => loadSnapshot(true)} />
+                <ChatTab
+                  onDataMutated={() => loadSnapshot(true)}
+                  initialPrompt={pendingChatPrompt}
+                  onConsumeInitialPrompt={clearPendingPrompt}
+                />
               )}
               {activeTab === "expenses" && (
                 <ExpensesTab snapshot={snapshot} onRefresh={() => loadSnapshot(true)} />
               )}
               {activeTab === "investments" && <InvestmentsTab snapshot={snapshot} />}
+              {activeTab === "market" && (
+                <MarketTab
+                  snapshot={snapshot}
+                  lightMode={lightMode}
+                  onAskToquio={handleAskToquio}
+                />
+              )}
               {activeTab === "debts" && (
                 <DebtsTab snapshot={snapshot} onRefresh={() => loadSnapshot(true)} />
               )}
@@ -344,12 +377,12 @@ export function ToquioApp({ onLogout }: { onLogout: () => void }) {
             <button
               key={item.id}
               onClick={() => setActiveTab(item.id)}
-              className={`flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-xl text-[10px] cursor-pointer ${
+              className={`flex flex-col items-center justify-center gap-0.5 px-1 py-1 rounded-xl text-[9px] cursor-pointer ${
                 active ? "text-cyan-400 font-semibold" : "text-[var(--muted)]"
               }`}
             >
               <Icon className="w-4 h-4" />
-              <span>{item.label.split(" ")[0]}</span>
+              <span className="truncate max-w-[52px]">{item.label.split(" ")[0]}</span>
             </button>
           );
         })}

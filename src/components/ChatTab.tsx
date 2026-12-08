@@ -27,6 +27,8 @@ import type { ChatMessage, ChatWidget, ReceiptExtraction } from "@/lib/types";
 
 interface ChatTabProps {
   onDataMutated: () => Promise<void>;
+  initialPrompt?: string | null;
+  onConsumeInitialPrompt?: () => void;
 }
 
 const PIE_COLORS = ["#2DD4BF", "#0EA5E9", "#6366F1", "#22D3EE", "#10B981", "#F59E0B"];
@@ -271,10 +273,21 @@ function ReceiptConfirmCard({
   );
 }
 
-export function ChatTab({ onDataMutated }: ChatTabProps) {
+export function ChatTab({
+  onDataMutated,
+  initialPrompt,
+  onConsumeInitialPrompt,
+}: ChatTabProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (initialPrompt) {
+      setInput(initialPrompt);
+      onConsumeInitialPrompt?.();
+    }
+  }, [initialPrompt, onConsumeInitialPrompt]);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [imagePayload, setImagePayload] = useState<{ base64: string; mime: string } | null>(null);
   const [recording, setRecording] = useState(false);
