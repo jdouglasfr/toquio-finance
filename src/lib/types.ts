@@ -253,3 +253,29 @@ export interface MarketMacroData {
   ipca12m: MarketQuote | null;
   updatedAt: string;
 }
+
+export type PortfolioPillar = "Ações" | "FIIs" | "Renda Fixa" | "Exterior";
+
+export interface TargetPortfolioAsset {
+  id: string;
+  portfolioName: string; // e.g. "Enxuta", "Renda", "Valorização"
+  pillar: PortfolioPillar;
+  ticker: string; // e.g. "KEPL3", "CPTS11", "WRLD11", "BTC"
+  name: string;
+  targetWeightPct: number;
+  ceilingPrice: number | null; // numeric ceiling in BRL (null when reference text applies)
+  referenceNote: string; // e.g. "P/VP até 1,05", "IPCA + 6,5%", "Em revisão"
+  expectedDyPct: number | null;
+  tvSymbol: string; // e.g. "BMFBOVESPA:KEPL3", "BINANCE:BTCUSDT"
+  owned: boolean;
+  notes: string;
+  createdAt: string;
+}
+
+export interface LiveAssetQuote {
+  ticker: string;
+  price: number;
+  changePct: number | null;
+  currency: "BRL" | "USD";
+  updatedAt: string;
+}

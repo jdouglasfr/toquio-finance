@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownRight,
   ArrowUpRight,
+  Briefcase,
   LineChart,
   MessageSquareText,
   Plus,
@@ -15,6 +16,7 @@ import {
 import { formatBRL } from "@/lib/format";
 import type { FinancialSnapshot, MarketMacroData, WatchlistItem } from "@/lib/types";
 import { InvestmentCalculator } from "./InvestmentCalculator";
+import { TargetPortfolioTab } from "./TargetPortfolioTab";
 
 interface MarketTabProps {
   snapshot: FinancialSnapshot;
@@ -93,6 +95,7 @@ const TradingViewEmbed = memo(function TradingViewEmbed({
 });
 
 export function MarketTab({ snapshot, lightMode, onAskToquio }: MarketTabProps) {
+  const [subTab, setSubTab] = useState<"overview" | "portfolio">("overview");
   const [macro, setMacro] = useState<MarketMacroData | null>(null);
   const [macroLoading, setMacroLoading] = useState(true);
   const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
@@ -309,9 +312,51 @@ export function MarketTab({ snapshot, lightMode, onAskToquio }: MarketTabProps) 
     );
   }
 
+  function handleOpenChartFromPortfolio(tvSymbol: string, label: string) {
+    setSelectedSymbol(tvSymbol);
+    setSelectedLabel(label);
+    setSubTab("overview");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   return (
     <div className="space-y-5">
-      {/* 1. Ticker Tape */}
+      {/* Sub-tab Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex p-1 rounded-xl bg-[var(--surface)] border border-[var(--border)]">
+          <button
+            onClick={() => setSubTab("overview")}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+              subTab === "overview"
+                ? "bg-cyan-500/20 text-cyan-400"
+                : "text-[var(--muted)] hover:text-[var(--text)]"
+            }`}
+          >
+            <TrendingUp className="w-3.5 h-3.5" />
+            Painel & Calculadora
+          </button>
+          <button
+            onClick={() => setSubTab("portfolio")}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+              subTab === "portfolio"
+                ? "bg-teal-500/20 text-teal-400"
+                : "text-[var(--muted)] hover:text-[var(--text)]"
+            }`}
+          >
+            <Briefcase className="w-3.5 h-3.5" />
+            Minha Carteira Alvo
+          </button>
+        </div>
+      </div>
+
+      {subTab === "portfolio" ? (
+        <TargetPortfolioTab
+          onOpenChart={handleOpenChartFromPortfolio}
+          onAskToquio={onAskToquio}
+        />
+      ) : (
+        <>
+          {/* 1. Ticker Tape */}
       <div className="card-surface overflow-hidden py-1">
         <TradingViewEmbed
           scriptUrl="https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js"
@@ -567,6 +612,8 @@ export function MarketTab({ snapshot, lightMode, onAskToquio }: MarketTabProps) 
           minHeight={440}
         />
       </div>
+        </>
+      )}
     </div>
   );
 }

@@ -7,7 +7,9 @@ import type {
   FixedExpenseItem,
   GoalItem,
   ManualTransaction,
+  PortfolioPillar,
   ReserveItem,
+  TargetPortfolioAsset,
   WatchlistItem,
 } from "./types";
 
@@ -22,6 +24,7 @@ interface LocalStore {
   monthlyBudget: number | null;
   watchlist?: WatchlistItem[];
   watchlistSeeded?: boolean;
+  targetPortfolio?: TargetPortfolioAsset[];
 }
 
 const DATA_DIR = path.join(process.cwd(), ".data");
@@ -144,6 +147,23 @@ async function ensurePostgresTables() {
           symbol TEXT NOT NULL,
           label TEXT NOT NULL,
           category TEXT NOT NULL DEFAULT 'Ações BR',
+          created_at TEXT NOT NULL
+        )
+      `;
+      await sql`
+        CREATE TABLE IF NOT EXISTS toquio_target_portfolio (
+          id TEXT PRIMARY KEY,
+          portfolio_name TEXT NOT NULL DEFAULT 'Enxuta',
+          pillar TEXT NOT NULL DEFAULT 'Ações',
+          ticker TEXT NOT NULL,
+          name TEXT NOT NULL,
+          target_weight_pct DOUBLE PRECISION NOT NULL DEFAULT 0,
+          ceiling_price DOUBLE PRECISION,
+          reference_note TEXT NOT NULL DEFAULT '',
+          expected_dy_pct DOUBLE PRECISION,
+          tv_symbol TEXT NOT NULL DEFAULT '',
+          owned BOOLEAN NOT NULL DEFAULT FALSE,
+          notes TEXT NOT NULL DEFAULT '',
           created_at TEXT NOT NULL
         )
       `;
@@ -881,5 +901,128 @@ export async function deleteWatchlistItem(id: string): Promise<void> {
   }
   const store = await readLocalStore();
   store.watchlist = (store.watchlist || []).filter((w) => w.id !== id);
+  await writeLocalStore(store);
+}
+
+export async function listTargetPortfolio(): Promise<TargetPortfolioAsset[]> {
+  const url = getDatabaseUrl();
+  if (url) {
+    await ensurePostgresTables();
+    const sql = neon(url);
+    const rows = await sql`
+      SELECT * FROM toquio_target_portfolio
+      ORDER BY portfolio_name ASC, pillar ASC, target_weight_pct DESC, ticker ASC
+    `;
+    return rows.map((r) => ({
+      id: String(r.id),
+      portfolioName: String(r.portfolio_name || "Enxuta"),
+      pillar: String(r.pillar || "Ações") as PortfolioPillar,
+      ticker: String(r.ticker),
+      name: String(r.name),
+      targetWeightPct: Number(r.target_weight_pct || 0),
+      ceilingPrice: r.ceiling_price !== null && r.ceiling_price !== undefined ? Number(r.ceiling_price) : null,
+      referenceNote: String(r.reference_note || ""),
+      expectedDyPct:
+        r.expected_dy_pct !== null && r.expected_dy_pct !== undefined
+          ? Number(r.expected_dy_pct)
+          : null,
+      tvSymbol: String(r.tv_symbol || ""),
+      owned: Boolean(r.owned),
+      notes: String(r.notes || ""),
+      createdAt: String(r.created_at),
+    }));
+  }
+  const store = await readLocalStore();
+  return store.targetPortfolio || [];
+}
+
+export async function createTargetPortfolioAsset(
+  input: Omit<TargetPortfolioAsset, "id" | "createdAt">
+): Promise<TargetPortfolioAsset> {
+  const item: TargetPortfolioAsset = {
+    ...input,
+    id: crypto.randomUUID(),
+    ticker: input.ticker.trim().toUpperCase(),
+    name: input.name.trim(),
+    createdAt: new Date().toISOString(),
+  };
+  const url = getDatabaseUrl();
+  if (url) {
+    await ensurePostgresTables();
+    const sql = neon(url);
+    await sql`
+      INSERT INTO toquio_target_portfolio (
+        id, portfolio_name, pillar, ticker, name, target_weight_pct,
+        ceiling_price, reference_note, expected_dy_pct, tv_symbol, owned, notes, created_at
+      )
+      VALUES (
+        ${item.id}, ${item.portfolioName}, ${item.pillar}, ${item.ticker}, ${item.name},
+        ${item.targetWeightPct}, ${item.ceilingPrice}, ${item.referenceNote},
+        ${item.expectedDyPct}, ${item.tvSymbol}, ${item.owned}, ${item.notes}, ${item.createdAt}
+      )
+    `;
+    return item;
+  }
+  const store = await readLocalStore();
+  store.targetPortfolio = [...(store.targetPortfolio || []), item];
+  await writeLocalStore(store);
+  return item;
+}
+
+export async function updateTargetPortfolioAsset(
+  id: string,
+  patch: Partial<Omit<TargetPortfolioAsset, "id" | "createdAt">>
+): Promise<TargetPortfolioAsset | null> {
+  const list = await listTargetPortfolio();
+  const current = list.find((a) => a.id === id);
+  if (!current) return null;
+
+  const updated: TargetPortfolioAsset = {
+    ...current,
+    ...patch,
+    ticker: patch.ticker !== undefined ? patch.ticker.trim().toUpperCase() : current.ticker,
+    name: patch.name !== undefined ? patch.name.trim() : current.name,
+  };
+
+  const url = getDatabaseUrl();
+  if (url) {
+    await ensurePostgresTables();
+    const sql = neon(url);
+    await sql`
+      UPDATE toquio_target_portfolio
+      SET
+        portfolio_name = ${updated.portfolioName},
+        pillar = ${updated.pillar},
+        ticker = ${updated.ticker},
+        name = ${updated.name},
+        target_weight_pct = ${updated.targetWeightPct},
+        ceiling_price = ${updated.ceilingPrice},
+        reference_note = ${updated.referenceNote},
+        expected_dy_pct = ${updated.expectedDyPct},
+        tv_symbol = ${updated.tvSymbol},
+        owned = ${updated.owned},
+        notes = ${updated.notes}
+      WHERE id = ${id}
+    `;
+    return updated;
+  }
+  const store = await readLocalStore();
+  store.targetPortfolio = (store.targetPortfolio || []).map((a) =>
+    a.id === id ? updated : a
+  );
+  await writeLocalStore(store);
+  return updated;
+}
+
+export async function deleteTargetPortfolioAsset(id: string): Promise<void> {
+  const url = getDatabaseUrl();
+  if (url) {
+    await ensurePostgresTables();
+    const sql = neon(url);
+    await sql`DELETE FROM toquio_target_portfolio WHERE id = ${id}`;
+    return;
+  }
+  const store = await readLocalStore();
+  store.targetPortfolio = (store.targetPortfolio || []).filter((a) => a.id !== id);
   await writeLocalStore(store);
 }
