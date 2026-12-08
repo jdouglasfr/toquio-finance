@@ -474,20 +474,80 @@ ${buildContextSummary(snapshot, {
     },
   };
 
-  const res = await fetch(`${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": apiKey,
-    },
-    body: JSON.stringify(body),
-    cache: "no-store",
-  });
+  const candidateModels = Array.from(
+    new Set([model, "gemini-2.5-flash", "gemini-2.5-flash-lite"])
+  );
 
-  if (!res.ok) {
-    const errBody = await res.text();
+  let res: Response | null = null;
+  let lastStatus = 500;
+
+  for (let i = 0; i < candidateModels.length; i++) {
+    const currentModel = candidateModels[i];
+    const maxAttempts = i === 0 ? 2 : 1;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const attemptRes = await fetch(
+          `${GEMINI_API_BASE}/${encodeURIComponent(currentModel)}:generateContent`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": apiKey,
+            },
+            body: JSON.stringify(body),
+            cache: "no-store",
+            signal: AbortSignal.timeout(25000),
+          }
+        );
+
+        if (attemptRes.ok) {
+          res = attemptRes;
+          break;
+        }
+
+        lastStatus = attemptRes.status;
+        await attemptRes.text().catch(() => "");
+
+        // Retry/fallback only on transient overload, rate-limit, or unavailable model
+        const isTransient =
+          attemptRes.status === 503 ||
+          attemptRes.status === 429 ||
+          attemptRes.status === 500 ||
+          attemptRes.status === 502 ||
+          attemptRes.status === 404;
+
+        if (!isTransient) {
+          break;
+        }
+
+        if (attempt < maxAttempts) {
+          await new Promise((r) => setTimeout(r, 900));
+        }
+      } catch {
+        lastStatus = 503;
+      }
+    }
+
+    if (res?.ok) break;
+    // Stop fallback loop immediately on auth/permission error (401/403)
+    if (lastStatus === 401 || lastStatus === 403) break;
+  }
+
+  if (!res || !res.ok) {
+    if (lastStatus === 503 || lastStatus === 429) {
+      return {
+        content:
+          "Os servidores da IA estão passando por um pico momentâneo de demanda agora. Aguarde alguns segundinhos e tente enviar novamente — sua chave e suas configurações estão certinhas!",
+        widgets,
+      };
+    }
     return {
-      content: `Não consegui falar com a Gemini API agora (HTTP ${res.status}). Verifique a variável GEMINI_API_KEY e GEMINI_MODEL nos Secrets. Detalhe: ${errBody.slice(0, 160)}`,
+      content: `Não consegui falar com a IA agora (HTTP ${lastStatus}). Tente novamente em instantes.${
+        lastStatus === 401 || lastStatus === 403
+          ? " Verifique a variável GEMINI_API_KEY nas configurações da Vercel."
+          : ""
+      }`,
       widgets,
     };
   }
