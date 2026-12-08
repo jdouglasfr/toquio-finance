@@ -267,7 +267,9 @@ export function MarketTab({ snapshot, lightMode, onAskToquio }: MarketTabProps) 
 
   const chartConfig = useMemo(
     () => ({
-      autosize: true,
+      width: "100%",
+      height: 480,
+      autosize: false,
       symbol: selectedSymbol,
       interval: "D",
       timezone: "America/Sao_Paulo",
@@ -614,11 +616,11 @@ export function MarketTab({ snapshot, lightMode, onAskToquio }: MarketTabProps) 
         )}
 
         {/* Interactive TradingView Advanced Chart */}
-        <div className="rounded-2xl overflow-hidden border border-[var(--border)]">
+        <div className="rounded-2xl overflow-hidden border border-[var(--border)] h-[480px]">
           <TradingViewEmbed
             scriptUrl="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js"
             config={chartConfig}
-            minHeight={460}
+            minHeight={480}
           />
         </div>
       </div>
