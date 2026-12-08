@@ -98,7 +98,7 @@ export function SettingsTab({ snapshot, onRefresh }: SettingsTabProps) {
   }
 
   return (
-    <div className="space-y-4 max-w-3xl">
+    <div className="space-y-4 max-w-5xl">
       <div>
         <h2 className="text-lg font-semibold">Configurações & Conexões</h2>
         <p className="text-xs text-[var(--muted)]">
@@ -204,6 +204,17 @@ export function SettingsTab({ snapshot, onRefresh }: SettingsTabProps) {
           {(snapshot.allAccounts || snapshot.accounts).map((acc) => {
             const isCredit = acc.type.toUpperCase() === "CREDIT";
             const isHidden = Boolean(acc.hidden);
+            const subtypeLabel =
+              acc.subtype === "CHECKING_ACCOUNT"
+                ? "Conta Corrente"
+                : acc.subtype === "SAVINGS_ACCOUNT"
+                  ? "Poupança"
+                  : acc.subtype === "CREDIT_CARD"
+                    ? "Cartão de Crédito"
+                    : isCredit
+                      ? "Cartão de Crédito"
+                      : "Conta Bancária";
+            const shortId = acc.id.slice(-4).toUpperCase();
             return (
               <div
                 key={acc.id}
@@ -214,11 +225,11 @@ export function SettingsTab({ snapshot, onRefresh }: SettingsTabProps) {
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-semibold truncate">{acc.name}</p>
                       <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-400 shrink-0">
-                        {isCredit ? "Cartão de Crédito" : "Conta Bancária"}
+                        {subtypeLabel}
                       </span>
                       {acc.accountNumber && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[var(--muted)] font-mono shrink-0">
-                          {acc.accountNumber}
+                          {acc.accountNumber} · #{shortId}
                         </span>
                       )}
                       {isHidden && (

@@ -200,6 +200,7 @@ export function OverviewTab({ snapshot, onNavigate }: OverviewTabProps) {
                   dataKey="gastos"
                   stroke="#22D3EE"
                   strokeWidth={2}
+                  animationDuration={280}
                   fill="url(#sparkGrad)"
                 />
               </AreaChart>
@@ -247,6 +248,7 @@ export function OverviewTab({ snapshot, onNavigate }: OverviewTabProps) {
                   dataKey="gastos"
                   stroke="#22D3EE"
                   strokeWidth={2.5}
+                  animationDuration={280}
                   dot={{ r: 3.5, fill: "#22D3EE", strokeWidth: 0 }}
                   activeDot={{ r: 5, fill: "#2DD4BF" }}
                   fill="url(#overviewArea)"
@@ -375,7 +377,13 @@ export function OverviewTab({ snapshot, onNavigate }: OverviewTabProps) {
                     itemStyle={{ color: "#F9FAFB" }}
                     formatter={(v: number) => [formatBRL(Number(v)), "Total"]}
                   />
-                  <Bar dataKey="total" fill="#0EA5E9" radius={[0, 8, 8, 0]} barSize={16} />
+                  <Bar
+                    dataKey="total"
+                    fill="#0EA5E9"
+                    radius={[0, 8, 8, 0]}
+                    barSize={16}
+                    animationDuration={280}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             ) : (

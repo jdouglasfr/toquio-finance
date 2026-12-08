@@ -86,7 +86,7 @@ const TradingViewEmbed = memo(function TradingViewEmbed({
   return (
     <div
       ref={containerRef}
-      className={`tradingview-widget-container w-full overflow-hidden ${className}`}
+      className={`tradingview-widget-container relative z-0 isolate w-full overflow-hidden ${className}`}
       style={minHeight ? { height: `${minHeight}px` } : undefined}
     />
   );
@@ -199,7 +199,7 @@ export function MarketTab({ snapshot, lightMode, onAskToquio }: MarketTabProps) 
         { proName: "NASDAQ:NVDA", title: "NVIDIA" },
       ],
       showSymbolLogo: true,
-      isTransparent: true,
+      isTransparent: !lightMode,
       displayMode: "adaptive",
       colorTheme: tvTheme,
       locale: "br",
@@ -238,7 +238,7 @@ export function MarketTab({ snapshot, lightMode, onAskToquio }: MarketTabProps) 
       locale: "br",
       width: "100%",
       height: 440,
-      isTransparent: true,
+      isTransparent: !lightMode,
       showSymbolLogo: true,
       showFloatingTooltip: true,
       plotLineColorGrowing: "rgba(45, 212, 191, 1)",

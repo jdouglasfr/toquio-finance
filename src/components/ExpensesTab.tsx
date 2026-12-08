@@ -218,7 +218,13 @@ export function ExpensesTab({ snapshot, onRefresh }: ExpensesTabProps) {
                   itemStyle={{ color: "#F9FAFB" }}
                   formatter={(v: number) => [formatBRL(Number(v)), "Total"]}
                 />
-                <Bar dataKey="total" fill="#0EA5E9" radius={[0, 8, 8, 0]} barSize={18} />
+                <Bar
+                  dataKey="total"
+                  fill="#0EA5E9"
+                  radius={[0, 8, 8, 0]}
+                  barSize={18}
+                  animationDuration={280}
+                />
               </BarChart>
             </ResponsiveContainer>
           </div>

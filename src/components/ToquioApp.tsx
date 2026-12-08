@@ -62,6 +62,7 @@ export function ToquioApp({ onLogout }: { onLogout: () => void }) {
     setPendingChatPrompt(prompt);
     setShowAlerts(false);
     setActiveTab("chat");
+    window.scrollTo({ top: 0, behavior: "instant" });
   }, []);
 
   const clearPendingPrompt = useCallback(() => {
@@ -124,6 +125,7 @@ export function ToquioApp({ onLogout }: { onLogout: () => void }) {
   function selectTab(tab: TabId) {
     setShowAlerts(false);
     setActiveTab(tab);
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   function toggleTheme() {
@@ -205,7 +207,7 @@ export function ToquioApp({ onLogout }: { onLogout: () => void }) {
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Minimalist Header */}
-        <header className="h-16 px-4 sm:px-6 border-b border-[var(--border)] bg-[var(--surface)]/80 backdrop-blur sticky top-0 z-20 flex items-center justify-between gap-3">
+        <header className="h-16 px-4 sm:px-6 border-b border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur sticky top-0 z-40 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <img
               src="/avatar-toquio.jpg"
@@ -333,7 +335,7 @@ export function ToquioApp({ onLogout }: { onLogout: () => void }) {
               {activeTab === "overview" && (
                 <OverviewTab
                   snapshot={snapshot}
-                  onNavigate={(tab) => setActiveTab(tab as TabId)}
+                  onNavigate={(tab) => selectTab(tab as TabId)}
                 />
               )}
               {activeTab === "chat" && (
@@ -376,7 +378,7 @@ export function ToquioApp({ onLogout }: { onLogout: () => void }) {
           return (
             <button
               key={item.id}
-              onClick={() => setActiveTab(item.id)}
+              onClick={() => selectTab(item.id)}
               className={`flex flex-col items-center justify-center gap-0.5 px-1 py-1 rounded-xl text-[9px] cursor-pointer ${
                 active ? "text-cyan-400 font-semibold" : "text-[var(--muted)]"
               }`}

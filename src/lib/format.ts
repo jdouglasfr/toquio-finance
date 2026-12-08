@@ -100,6 +100,33 @@ const CATEGORY_MAP: Record<string, string> = {
   investments: "Investimentos",
   "credit card payment": "Fatura Cartão",
   services: "Serviços",
+  "office supplies": "Papelaria / Escritório",
+  clothing: "Vestuário",
+  "taxi and ride-hailing": "Uber / Transporte",
+  "vehicle maintenance": "Manutenção Veicular",
+  electricity: "Energia Elétrica",
+  electronics: "Eletrônicos",
+  water: "Água / Saneamento",
+  internet: "Internet",
+  insurance: "Seguros",
+  taxes: "Impostos / Taxas",
+  pets: "Pets",
+  sports: "Esportes",
+  travel: "Viagens",
+  lodging: "Hospedagem",
+  parking: "Estacionamento",
+  tolls: "Pedágio",
+  software: "Software / Apps",
+  streaming: "Streaming",
+  "personal care": "Cuidados Pessoais",
+  beauty: "Beleza",
+  "home improvement": "Casa / Reforma",
+  furniture: "Móveis",
+  bookstore: "Livraria",
+  cinema: "Cinema",
+  delivery: "Delivery",
+  bakery: "Padaria",
+  donations: "Doações",
 };
 
 export function translateCategory(raw?: string): string {
@@ -115,7 +142,12 @@ export function translateCategory(raw?: string): string {
   if (norm.includes("restaurant") || norm.includes("food")) return "Alimentação";
   if (norm.includes("gas station") || norm.includes("fuel")) return "Combustível";
   if (norm.includes("digital service")) return "Serviços Digitais";
-  if (norm.includes("automotive")) return "Automotivo";
+  if (norm.includes("automotive") || norm.includes("vehicle")) return "Manutenção Veicular";
+  if (norm.includes("taxi") || norm.includes("ride-hailing")) return "Uber / Transporte";
+  if (norm.includes("office")) return "Papelaria / Escritório";
+  if (norm.includes("cloth") || norm.includes("apparel")) return "Vestuário";
+  if (norm.includes("electric")) return "Energia Elétrica";
+  if (norm.includes("electronic")) return "Eletrônicos";
   if (norm.includes("dividend") || norm.includes("interest")) return "Rendimentos";
   return raw;
 }

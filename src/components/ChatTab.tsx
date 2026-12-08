@@ -50,7 +50,7 @@ const SUGGESTIONS = [
   "Algum banco está com instabilidade?",
 ];
 
-function renderFormattedText(text: string) {
+function renderInlineFormatting(text: string) {
   const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g);
   return tokens.map((token, i) => {
     if (token.startsWith("**") && token.endsWith("**")) {
@@ -79,6 +79,64 @@ function renderFormattedText(text: string) {
     }
     return <span key={i}>{token}</span>;
   });
+}
+
+function renderFormattedText(text: string) {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  return (
+    <div className="space-y-1.5">
+      {lines.map((rawLine, idx) => {
+        const trimmed = rawLine.trim();
+        if (!trimmed) {
+          return <div key={idx} className="h-1" />;
+        }
+        // Horizontal rules (---, ***, ___)
+        if (/^([-*_])\1{2,}$/.test(trimmed)) {
+          return <hr key={idx} className="border-[var(--border)] my-2" />;
+        }
+        // Markdown headings (#, ##, ###, ####) -> clean styled headings without '#'
+        const headingMatch = trimmed.match(/^#{1,6}\s+(.+)$/);
+        if (headingMatch) {
+          const level = trimmed.indexOf(" ");
+          return (
+            <p
+              key={idx}
+              className={`font-bold ${
+                level <= 2
+                  ? "text-sm sm:text-[15px] text-cyan-400 pt-1.5"
+                  : "text-sm text-[var(--text)] pt-1"
+              }`}
+            >
+              {renderInlineFormatting(headingMatch[1])}
+            </p>
+          );
+        }
+        // Unordered list items (- , * , • )
+        const bulletMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+        if (bulletMatch) {
+          return (
+            <div key={idx} className="flex items-start gap-2 pl-1">
+              <span className="text-cyan-400 mt-0.5 shrink-0">•</span>
+              <p className="flex-1">{renderInlineFormatting(bulletMatch[1])}</p>
+            </div>
+          );
+        }
+        // Ordered list items (1. , 2. )
+        const numMatch = trimmed.match(/^(\d+\.)\s+(.+)$/);
+        if (numMatch) {
+          return (
+            <div key={idx} className="flex items-start gap-2 pl-1">
+              <span className="text-cyan-400 font-semibold tabular-nums shrink-0">
+                {numMatch[1]}
+              </span>
+              <p className="flex-1">{renderInlineFormatting(numMatch[2])}</p>
+            </div>
+          );
+        }
+        return <p key={idx}>{renderInlineFormatting(rawLine)}</p>;
+      })}
+    </div>
+  );
 }
 
 function SpendingCard({
@@ -488,8 +546,12 @@ export function ChatTab({
                     className="max-h-44 rounded-xl mb-2 border border-black/15"
                   />
                 )}
-                <div className="whitespace-pre-wrap leading-relaxed">
-                  {msg.role === "assistant" ? renderFormattedText(msg.content) : msg.content}
+                <div className="leading-relaxed">
+                  {msg.role === "assistant" ? (
+                    renderFormattedText(msg.content)
+                  ) : (
+                    <span className="whitespace-pre-wrap">{msg.content}</span>
+                  )}
                 </div>
 
                 {/* Inline Financial Cards (NO debug pills or JSON!) */}
