@@ -268,6 +268,8 @@ export interface TargetPortfolioAsset {
   expectedDyPct: number | null;
   tvSymbol: string; // e.g. "BMFBOVESPA:KEPL3", "BINANCE:BTCUSDT"
   owned: boolean;
+  quantity: number; // number of shares/cotas held (optional, 0 if not entered)
+  manualValue: number; // manual BRL value for fixed income / non-quoted assets
   notes: string;
   createdAt: string;
 }

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Briefcase } from "lucide-react";
 import { formatBRL, formatPercent } from "@/lib/format";
 import type { FinancialSnapshot } from "@/lib/types";
 
@@ -16,7 +16,13 @@ const TOOLTIP_STYLE = {
   fontSize: "12px",
 };
 
-export function InvestmentsTab({ snapshot }: { snapshot: FinancialSnapshot }) {
+export function InvestmentsTab({
+  snapshot,
+  onOpenTargetPortfolio,
+}: {
+  snapshot: FinancialSnapshot;
+  onOpenTargetPortfolio?: () => void;
+}) {
   const [sortBy, setSortBy] = useState<"balance" | "name">("balance");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
@@ -37,6 +43,28 @@ export function InvestmentsTab({ snapshot }: { snapshot: FinancialSnapshot }) {
 
   return (
     <div className="space-y-4">
+      {onOpenTargetPortfolio && (
+        <div className="card-surface p-4 flex flex-wrap items-center justify-between gap-3 border-teal-500/25">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-teal-500/15 border border-teal-500/30 flex items-center justify-center text-teal-400">
+              <Briefcase className="w-4 h-4" />
+            </div>
+            <div>
+              <p className="text-xs font-semibold">Planejamento & Rebalanceamento (Carteira Alvo)</p>
+              <p className="text-[11px] text-[var(--muted)]">
+                Acompanhe cotações ao vivo da B3 & Exterior, preço-teto e simule seu próximo aporte
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onOpenTargetPortfolio}
+            className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#0EA5E9] to-[#2DD4BF] text-slate-950 font-semibold text-xs hover:brightness-110 transition cursor-pointer"
+          >
+            Abrir Minha Carteira Alvo →
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="card-surface p-5">
           <p className="text-xs text-[var(--muted)]">Saldo Ativo</p>

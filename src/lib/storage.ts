@@ -163,10 +163,14 @@ async function ensurePostgresTables() {
           expected_dy_pct DOUBLE PRECISION,
           tv_symbol TEXT NOT NULL DEFAULT '',
           owned BOOLEAN NOT NULL DEFAULT FALSE,
+          quantity DOUBLE PRECISION NOT NULL DEFAULT 0,
+          manual_value DOUBLE PRECISION NOT NULL DEFAULT 0,
           notes TEXT NOT NULL DEFAULT '',
           created_at TEXT NOT NULL
         )
       `;
+      await sql`ALTER TABLE toquio_target_portfolio ADD COLUMN IF NOT EXISTS quantity DOUBLE PRECISION NOT NULL DEFAULT 0`;
+      await sql`ALTER TABLE toquio_target_portfolio ADD COLUMN IF NOT EXISTS manual_value DOUBLE PRECISION NOT NULL DEFAULT 0`;
     })().catch((err) => {
       tablesInitPromise = null;
       throw err;
@@ -928,12 +932,18 @@ export async function listTargetPortfolio(): Promise<TargetPortfolioAsset[]> {
           : null,
       tvSymbol: String(r.tv_symbol || ""),
       owned: Boolean(r.owned),
+      quantity: Number(r.quantity || 0),
+      manualValue: Number(r.manual_value || 0),
       notes: String(r.notes || ""),
       createdAt: String(r.created_at),
     }));
   }
   const store = await readLocalStore();
-  return store.targetPortfolio || [];
+  return (store.targetPortfolio || []).map((a) => ({
+    ...a,
+    quantity: Number(a.quantity || 0),
+    manualValue: Number(a.manualValue || 0),
+  }));
 }
 
 export async function createTargetPortfolioAsset(
@@ -944,6 +954,8 @@ export async function createTargetPortfolioAsset(
     id: crypto.randomUUID(),
     ticker: input.ticker.trim().toUpperCase(),
     name: input.name.trim(),
+    quantity: Math.max(0, Number(input.quantity || 0)),
+    manualValue: Math.max(0, Number(input.manualValue || 0)),
     createdAt: new Date().toISOString(),
   };
   const url = getDatabaseUrl();
@@ -953,12 +965,12 @@ export async function createTargetPortfolioAsset(
     await sql`
       INSERT INTO toquio_target_portfolio (
         id, portfolio_name, pillar, ticker, name, target_weight_pct,
-        ceiling_price, reference_note, expected_dy_pct, tv_symbol, owned, notes, created_at
+        ceiling_price, reference_note, expected_dy_pct, tv_symbol, owned, quantity, manual_value, notes, created_at
       )
       VALUES (
         ${item.id}, ${item.portfolioName}, ${item.pillar}, ${item.ticker}, ${item.name},
         ${item.targetWeightPct}, ${item.ceilingPrice}, ${item.referenceNote},
-        ${item.expectedDyPct}, ${item.tvSymbol}, ${item.owned}, ${item.notes}, ${item.createdAt}
+        ${item.expectedDyPct}, ${item.tvSymbol}, ${item.owned}, ${item.quantity}, ${item.manualValue}, ${item.notes}, ${item.createdAt}
       )
     `;
     return item;
@@ -982,6 +994,12 @@ export async function updateTargetPortfolioAsset(
     ...patch,
     ticker: patch.ticker !== undefined ? patch.ticker.trim().toUpperCase() : current.ticker,
     name: patch.name !== undefined ? patch.name.trim() : current.name,
+    quantity:
+      patch.quantity !== undefined ? Math.max(0, Number(patch.quantity || 0)) : current.quantity,
+    manualValue:
+      patch.manualValue !== undefined
+        ? Math.max(0, Number(patch.manualValue || 0))
+        : current.manualValue,
   };
 
   const url = getDatabaseUrl();
@@ -1001,6 +1019,8 @@ export async function updateTargetPortfolioAsset(
         expected_dy_pct = ${updated.expectedDyPct},
         tv_symbol = ${updated.tvSymbol},
         owned = ${updated.owned},
+        quantity = ${updated.quantity},
+        manual_value = ${updated.manualValue},
         notes = ${updated.notes}
       WHERE id = ${id}
     `;

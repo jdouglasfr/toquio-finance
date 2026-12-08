@@ -21,6 +21,7 @@ import { TargetPortfolioTab } from "./TargetPortfolioTab";
 interface MarketTabProps {
   snapshot: FinancialSnapshot;
   lightMode: boolean;
+  initialSubTab?: "overview" | "portfolio";
   onAskToquio: (prompt: string) => void;
 }
 
@@ -94,8 +95,17 @@ const TradingViewEmbed = memo(function TradingViewEmbed({
   );
 });
 
-export function MarketTab({ snapshot, lightMode, onAskToquio }: MarketTabProps) {
-  const [subTab, setSubTab] = useState<"overview" | "portfolio">("overview");
+export function MarketTab({
+  snapshot,
+  lightMode,
+  initialSubTab = "overview",
+  onAskToquio,
+}: MarketTabProps) {
+  const [subTab, setSubTab] = useState<"overview" | "portfolio">(initialSubTab);
+
+  useEffect(() => {
+    setSubTab(initialSubTab);
+  }, [initialSubTab]);
   const [macro, setMacro] = useState<MarketMacroData | null>(null);
   const [macroLoading, setMacroLoading] = useState(true);
   const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);

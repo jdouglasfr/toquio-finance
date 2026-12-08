@@ -37,14 +37,19 @@ type TabId =
   | "goals"
   | "settings";
 
-const NAV_ITEMS: Array<{ id: TabId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-  { id: "overview", label: "Visão Geral", icon: Home },
-  { id: "chat", label: "Chat Tóquio", icon: MessageSquareText },
-  { id: "expenses", label: "Gastos", icon: Wallet },
-  { id: "investments", label: "Investimentos", icon: PieIcon },
-  { id: "market", label: "Mercado", icon: TrendingUp },
-  { id: "debts", label: "Fixos & Dívidas", icon: CreditCard },
-  { id: "goals", label: "Metas & Cofrinhos", icon: Target },
+const NAV_ITEMS: Array<{
+  id: TabId;
+  label: string;
+  shortLabel: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { id: "overview", label: "Visão Geral", shortLabel: "Visão", icon: Home },
+  { id: "chat", label: "Chat Tóquio", shortLabel: "Chat", icon: MessageSquareText },
+  { id: "expenses", label: "Gastos", shortLabel: "Gastos", icon: Wallet },
+  { id: "investments", label: "Investimentos", shortLabel: "Invest.", icon: PieIcon },
+  { id: "market", label: "Mercado", shortLabel: "Mercado", icon: TrendingUp },
+  { id: "debts", label: "Fixos & Dívidas", shortLabel: "Fixos", icon: CreditCard },
+  { id: "goals", label: "Metas & Cofrinhos", shortLabel: "Metas", icon: Target },
 ];
 
 export function ToquioApp({ onLogout }: { onLogout: () => void }) {
@@ -56,7 +61,15 @@ export function ToquioApp({ onLogout }: { onLogout: () => void }) {
   const [lightMode, setLightMode] = useState(false);
   const [showAlerts, setShowAlerts] = useState(false);
   const [pendingChatPrompt, setPendingChatPrompt] = useState<string | null>(null);
+  const [marketInitialSubTab, setMarketInitialSubTab] = useState<"overview" | "portfolio">("overview");
   const alertsContainerRef = useRef<HTMLDivElement>(null);
+
+  const openTargetPortfolio = useCallback(() => {
+    setMarketInitialSubTab("portfolio");
+    setShowAlerts(false);
+    setActiveTab("market");
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, []);
 
   const handleAskToquio = useCallback((prompt: string) => {
     setPendingChatPrompt(prompt);
@@ -124,6 +137,7 @@ export function ToquioApp({ onLogout }: { onLogout: () => void }) {
 
   function selectTab(tab: TabId) {
     setShowAlerts(false);
+    if (tab === "market") setMarketInitialSubTab("overview");
     setActiveTab(tab);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
@@ -207,7 +221,7 @@ export function ToquioApp({ onLogout }: { onLogout: () => void }) {
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Minimalist Header */}
-        <header className="h-16 px-4 sm:px-6 border-b border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur sticky top-0 z-40 flex items-center justify-between gap-3">
+        <header className="h-16 px-4 sm:px-6 border-b border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur sticky top-0 z-50 [transform:translateZ(0)] flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <img
               src="/avatar-toquio.jpg"
@@ -348,11 +362,17 @@ export function ToquioApp({ onLogout }: { onLogout: () => void }) {
               {activeTab === "expenses" && (
                 <ExpensesTab snapshot={snapshot} onRefresh={() => loadSnapshot(true)} />
               )}
-              {activeTab === "investments" && <InvestmentsTab snapshot={snapshot} />}
+              {activeTab === "investments" && (
+                <InvestmentsTab
+                  snapshot={snapshot}
+                  onOpenTargetPortfolio={openTargetPortfolio}
+                />
+              )}
               {activeTab === "market" && (
                 <MarketTab
                   snapshot={snapshot}
                   lightMode={lightMode}
+                  initialSubTab={marketInitialSubTab}
                   onAskToquio={handleAskToquio}
                 />
               )}
@@ -384,7 +404,7 @@ export function ToquioApp({ onLogout }: { onLogout: () => void }) {
               }`}
             >
               <Icon className="w-4 h-4" />
-              <span className="truncate max-w-[52px]">{item.label.split(" ")[0]}</span>
+              <span className="truncate max-w-[52px]">{item.shortLabel}</span>
             </button>
           );
         })}

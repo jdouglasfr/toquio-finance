@@ -1,4 +1,5 @@
 import { formatBRL, normalizeText } from "./format";
+import { getMarketMacroData } from "./market";
 import {
   fetchPluggyIncidents,
   filterTransactionsByCategories,
@@ -11,10 +12,17 @@ import {
   createGoal,
   createManualTransaction,
   createReserve,
+  listTargetPortfolio,
   payDebtInstallment,
   updateReserveBalance,
 } from "./storage";
-import type { ChatWidget, FinancialSnapshot, ReceiptExtraction } from "./types";
+import type {
+  ChatWidget,
+  FinancialSnapshot,
+  MarketMacroData,
+  ReceiptExtraction,
+  TargetPortfolioAsset,
+} from "./types";
 
 const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 
@@ -172,7 +180,9 @@ const FUNCTION_DECLARATIONS = [
 
 function buildContextSummary(
   snapshot: FinancialSnapshot,
-  categoryFilter: { matchedCategories: string[]; total: number; filteredCount: number }
+  categoryFilter: { matchedCategories: string[]; total: number; filteredCount: number },
+  macro: MarketMacroData | null,
+  targetPortfolio: TargetPortfolioAsset[]
 ): string {
   const accountsText = snapshot.accounts
     .map((a) => `- ${a.name} | ${a.institutionName} (${a.type}): ${formatBRL(a.balance)}`)
@@ -299,6 +309,31 @@ ${goalsText}
 
 GASTOS RECORRENTES / ASSINATURAS DETECTADAS:
 ${recurringText}
+
+MERCADO AGORA (AO VIVO):
+- Dólar: ${macro?.usdBrl ? formatBRL(macro.usdBrl.value) : "indisponível"} | Euro: ${macro?.eurBrl ? formatBRL(macro.eurBrl.value) : "indisponível"}
+- Bitcoin: ${macro?.btcBrl ? formatBRL(macro.btcBrl.value) : "indisponível"}${macro?.btcUsd ? ` (US$ ${macro.btcUsd.value.toLocaleString("pt-BR", { maximumFractionDigits: 0 })})` : ""}
+- Taxa Selic: ${macro?.selic ? `${macro.selic.value.toFixed(2)}% a.a.` : "indisponível"} | CDI est.: ${macro?.cdi ? `${macro.cdi.value.toFixed(2)}% a.a.` : "indisponível"} | IPCA 12m: ${macro?.ipca12m ? `${macro.ipca12m.value.toFixed(2)}%` : "indisponível"}
+
+CARTEIRA ALVO DO USUÁRIO (ARCA · NEON):
+${
+  targetPortfolio.length > 0
+    ? targetPortfolio
+        .filter((a) => a.portfolioName === "Enxuta" || a.owned)
+        .slice(0, 24)
+        .map(
+          (a) =>
+            `- [${a.portfolioName}/${a.pillar}] ${a.ticker} (${a.name}): peso ${a.targetWeightPct}%${
+              a.ceilingPrice ? ` | Teto ${formatBRL(a.ceilingPrice)}` : a.referenceNote ? ` | Ref: ${a.referenceNote}` : ""
+            }${a.expectedDyPct ? ` | DY ${a.expectedDyPct}%` : ""}${
+              a.owned ? " | EM CARTEIRA" : ""
+            }${a.quantity > 0 ? ` (${a.quantity} cotas)` : ""}${
+              a.manualValue > 0 ? ` (${formatBRL(a.manualValue)})` : ""
+            }`
+        )
+        .join("\n")
+    : "Nenhuma carteira alvo cadastrada."
+}
 `.trim();
 }
 
@@ -330,7 +365,11 @@ export async function runToquioChat(input: ChatRequestInput): Promise<ChatRespon
     };
   }
 
-  const snapshot = await getFinancialSnapshot();
+  const [snapshot, macro, targetPortfolio] = await Promise.all([
+    getFinancialSnapshot(),
+    getMarketMacroData().catch(() => null),
+    listTargetPortfolio().catch(() => []),
+  ]);
   const norm = normalizeText(text);
   const widgets: ChatWidget[] = [];
 
@@ -428,11 +467,16 @@ REGRAS OBRIGATÓRIAS:
 7. Se o usuário pedir para criar meta, registrar aporte, cadastrar dívida, marcar parcela paga ou registrar gasto manual (por texto ou áudio), CHAME a função correspondente.
 8. Seja concisa, clara e use formatação brasileira (R$ 1.234,56).
 
-${buildContextSummary(snapshot, {
-  matchedCategories: catFilter.matchedCategories,
-  total: catFilter.total,
-  filteredCount: catFilter.filtered.length,
-})}${incidentsContext}`;
+${buildContextSummary(
+  snapshot,
+  {
+    matchedCategories: catFilter.matchedCategories,
+    total: catFilter.total,
+    filteredCount: catFilter.filtered.length,
+  },
+  macro,
+  targetPortfolio
+)}${incidentsContext}`;
 
   const parts: Array<Record<string, unknown>> = [];
   if (input.imageBase64 && input.imageMimeType) {

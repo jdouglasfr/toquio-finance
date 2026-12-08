@@ -68,7 +68,9 @@ export async function POST(req: Request) {
         expectedDyPct:
           expectedDyPct !== null && Number.isFinite(expectedDyPct) ? expectedDyPct : null,
         tvSymbol: String(b.tvSymbol || "").trim() || inferTvSymbol(ticker, pillar),
-        owned: Boolean(b.owned),
+        owned: Boolean(b.owned) || Number(b.quantity || 0) > 0 || Number(b.manualValue || 0) > 0,
+        quantity: Math.max(0, Number(b.quantity || 0)),
+        manualValue: Math.max(0, Number(b.manualValue || 0)),
         notes: String(b.notes || "").trim(),
       };
     };
@@ -135,6 +137,8 @@ export async function PATCH(req: Request) {
     }
     if (b.tvSymbol !== undefined) patch.tvSymbol = String(b.tvSymbol).trim();
     if (b.owned !== undefined) patch.owned = Boolean(b.owned);
+    if (b.quantity !== undefined) patch.quantity = Math.max(0, Number(b.quantity || 0));
+    if (b.manualValue !== undefined) patch.manualValue = Math.max(0, Number(b.manualValue || 0));
     if (b.notes !== undefined) patch.notes = String(b.notes).trim();
 
     const updated = await updateTargetPortfolioAsset(id, patch);

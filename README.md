@@ -49,6 +49,12 @@ Diferente de assistentes puramente simulados ou dependentes de planilhas manuais
 - **Metas & Cofrinhos:** acompanhamento de **Cofrinhos & Reservas Externas** (saldos fora do Open Finance) e **Metas & Conquistas Materiais** com cálculo automático do aporte mensal necessário.
 - **Configurações Avançadas:** defina seu orçamento mensal, dê **apelidos personalizados** às contas bancárias e **oculte cartões cancelados ou contas inativas** devolvidos pelo Open Finance.
 
+### 4. Mercado Financeiro, Calculadora do Investidor & Carteira Alvo (ARCA)
+- **Painel de Mercado & TradingView:** fita de cotações (*Ticker Tape*), gráfico interativo completo (`Advanced Chart`) sincronizado com Dark/Light Mode, resumo de mercado (*Índices, Ações BR, Cripto e Câmbio*) e **Watchlist pessoal** salva no Neon Postgres.
+- **Termômetro Macro BR ao Vivo:** Dólar, Euro, Bitcoin (BRL/USD), Taxa Selic, CDI estimado e IPCA 12m puxados de APIs públicas gratuitas (Banco Central, Open ER API e CoinGecko/Binance) com cache de servidor e fallback automático.
+- **Calculadora Profissional do Investidor:** dois modos (*Construir Patrimônio* e *Bater Meta*), gráfico de juros compostos (`Recharts`), tabela regressiva real do IR (22,5% → 15% e isenção para LCI/LCA/Poupança), switch de desconto da inflação (IPCA real), cálculo de **renda passiva mensal líquida** e **comparativo automático** entre Poupança, CDB 100% CDI, LCI/LCA 90% CDI e Tesouro IPCA+ 6%.
+- **Carteira Alvo (ARCA · Privada no Neon):** gerenciamento completo (CRUD + Importar/Backup JSON) de múltiplas carteiras divididas nos 4 pilares (*Ações, FIIs, Renda Fixa e Exterior*), cotações ao vivo da B3 e Cripto, indicador automático de **preço-teto**, posição real (cotas/valor), projeção de dividendos, busca/ordenação e **rebalanceamento inteligente de aporte mensal** integrado ao Chat da Tóquio.
+
 ---
 
 ## Arquitetura do Sistema
@@ -59,7 +65,8 @@ flowchart LR
     UI -->|"HTTPS + Cookie HttpOnly HMAC"| API["Next.js API Routes (Vercel Serverless)"]
     API -->|"POST /auth + GET /accounts, /v2/transactions, /v2/investments"| PLUGGY["Pluggy API (Meu Pluggy)"]
     API -->|"JSON-RPC Streamable HTTP (check_incidents)"| MCP["Pluggy MCP Server"]
-    API -->|"x-goog-api-key + Multimodal + Function Calling"| GEMINI["Google Gemini API"]
+    API -->|"x-goog-api-key + Retry/Fallback + Multimodal + Function Calling"| GEMINI["Google Gemini API"]
+    API -->|"Taxas BCB + FX + B3/Crypto Quotes"| MKT["APIs Públicas de Mercado + TradingView"]
     API -->|"SQL Serverless (Singleton DDL)"| DB["Neon Postgres (ou JSON local em dev)"]
 ```
 

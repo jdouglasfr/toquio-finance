@@ -7,12 +7,14 @@ import {
   Briefcase,
   Check,
   CheckCircle2,
+  Coins,
   Download,
   Edit3,
   LineChart,
   MessageSquareText,
   Plus,
   RefreshCw,
+  Search,
   Trash2,
   Upload,
   Wallet,
@@ -39,6 +41,8 @@ const PILLAR_COLORS: Record<PortfolioPillar, string> = {
   Exterior: "text-indigo-400 bg-indigo-500/10 border-indigo-500/30",
 };
 
+type SortKey = "weight" | "discount" | "dy" | "az" | "owned";
+
 interface AssetFormState {
   id?: string;
   portfolioName: string;
@@ -50,6 +54,8 @@ interface AssetFormState {
   referenceNote: string;
   expectedDyPct: string;
   owned: boolean;
+  quantity: string;
+  manualValue: string;
   notes: string;
 }
 
@@ -63,6 +69,8 @@ const EMPTY_FORM = (portfolioName: string): AssetFormState => ({
   referenceNote: "",
   expectedDyPct: "",
   owned: false,
+  quantity: "0",
+  manualValue: "0",
   notes: "",
 });
 
@@ -79,6 +87,8 @@ export function TargetPortfolioTab({
   const [selectedPillar, setSelectedPillar] = useState<PortfolioPillar | "Todos">("Todos");
   const [contributionAmount, setContributionAmount] = useState<number>(1000);
   const [onlyBelowCeiling, setOnlyBelowCeiling] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState<SortKey>("weight");
 
   // Add / Edit drawer
   const [showForm, setShowForm] = useState(false);
@@ -152,37 +162,121 @@ export function TargetPortfolioTab({
     [assets, selectedPortfolio]
   );
 
+  const getAssetHeldValue = useCallback(
+    (a: TargetPortfolioAsset) => {
+      const q = quotes[a.ticker];
+      if (a.quantity > 0 && q && q.currency === "BRL") {
+        return a.quantity * q.price;
+      }
+      if (a.manualValue > 0) return a.manualValue;
+      return 0;
+    },
+    [quotes]
+  );
+
   const totalWeight = useMemo(
     () => activeAssets.reduce((sum, a) => sum + a.targetWeightPct, 0),
     [activeAssets]
   );
 
+  const totalHeldValue = useMemo(
+    () => activeAssets.reduce((sum, a) => sum + getAssetHeldValue(a), 0),
+    [activeAssets, getAssetHeldValue]
+  );
+
+  const estimatedAnnualDividends = useMemo(() => {
+    return activeAssets.reduce((sum, a) => {
+      const val = getAssetHeldValue(a);
+      if (val <= 0 || !a.expectedDyPct) return sum;
+      return sum + (val * a.expectedDyPct) / 100;
+    }, 0);
+  }, [activeAssets, getAssetHeldValue]);
+
   const pillarTotals = useMemo(() => {
-    const map: Record<PortfolioPillar, { weight: number; count: number }> = {
-      Ações: { weight: 0, count: 0 },
-      FIIs: { weight: 0, count: 0 },
-      "Renda Fixa": { weight: 0, count: 0 },
-      Exterior: { weight: 0, count: 0 },
+    const map: Record<PortfolioPillar, { weight: number; count: number; held: number }> = {
+      Ações: { weight: 0, count: 0, held: 0 },
+      FIIs: { weight: 0, count: 0, held: 0 },
+      "Renda Fixa": { weight: 0, count: 0, held: 0 },
+      Exterior: { weight: 0, count: 0, held: 0 },
     };
     for (const a of activeAssets) {
       if (map[a.pillar]) {
         map[a.pillar].weight += a.targetWeightPct;
         map[a.pillar].count += 1;
+        map[a.pillar].held += getAssetHeldValue(a);
       }
     }
     return map;
-  }, [activeAssets]);
+  }, [activeAssets, getAssetHeldValue]);
 
   const filteredAssets = useMemo(() => {
-    return activeAssets.filter((a) => {
+    const qLower = searchQuery.trim().toLowerCase();
+    const list = activeAssets.filter((a) => {
       if (selectedPillar !== "Todos" && a.pillar !== selectedPillar) return false;
       if (onlyBelowCeiling) {
         const q = quotes[a.ticker];
         if (!a.ceilingPrice || !q || q.price > a.ceilingPrice) return false;
       }
+      if (qLower) {
+        const match =
+          a.ticker.toLowerCase().includes(qLower) ||
+          a.name.toLowerCase().includes(qLower) ||
+          a.pillar.toLowerCase().includes(qLower) ||
+          a.referenceNote.toLowerCase().includes(qLower);
+        if (!match) return false;
+      }
       return true;
     });
-  }, [activeAssets, selectedPillar, onlyBelowCeiling, quotes]);
+
+    const discountOf = (a: TargetPortfolioAsset) => {
+      const q = quotes[a.ticker];
+      if (!a.ceilingPrice || !q) return -999;
+      return ((a.ceilingPrice - q.price) / a.ceilingPrice) * 100;
+    };
+
+    return [...list].sort((a, b) => {
+      if (sortBy === "discount") return discountOf(b) - discountOf(a);
+      if (sortBy === "dy") return (b.expectedDyPct || 0) - (a.expectedDyPct || 0);
+      if (sortBy === "az") return a.ticker.localeCompare(b.ticker);
+      if (sortBy === "owned") {
+        if (a.owned !== b.owned) return a.owned ? -1 : 1;
+        return b.targetWeightPct - a.targetWeightPct;
+      }
+      return b.targetWeightPct - a.targetWeightPct;
+    });
+  }, [activeAssets, selectedPillar, onlyBelowCeiling, searchQuery, sortBy, quotes]);
+
+  // Smart rebalancing allocation across currently filtered assets (100% of contributionAmount distributed!)
+  const allocationMap = useMemo(() => {
+    const map = new Map<string, number>();
+    if (filteredAssets.length === 0 || contributionAmount <= 0) return map;
+
+    const filteredWeightSum = filteredAssets.reduce((s, a) => s + a.targetWeightPct, 0);
+    if (filteredWeightSum <= 0) return map;
+
+    if (totalHeldValue > 0) {
+      // Deficit-based rebalancing: prioritize under-allocated assets
+      const futureTotal = totalHeldValue + contributionAmount;
+      const deficits = filteredAssets.map((a) => {
+        const targetShare = (a.targetWeightPct / filteredWeightSum) * futureTotal;
+        const currentVal = getAssetHeldValue(a);
+        return { id: a.id, deficit: Math.max(0, targetShare - currentVal) };
+      });
+      const deficitSum = deficits.reduce((s, d) => s + d.deficit, 0);
+      if (deficitSum > 0) {
+        for (const d of deficits) {
+          map.set(d.id, (contributionAmount * d.deficit) / deficitSum);
+        }
+        return map;
+      }
+    }
+
+    // Pure proportional allocation (100% distributed across visible/filtered assets)
+    for (const a of filteredAssets) {
+      map.set(a.id, (contributionAmount * a.targetWeightPct) / filteredWeightSum);
+    }
+    return map;
+  }, [filteredAssets, contributionAmount, totalHeldValue, getAssetHeldValue]);
 
   const belowCeilingCount = useMemo(() => {
     return activeAssets.filter((a) => {
@@ -208,6 +302,8 @@ export function TargetPortfolioTab({
       referenceNote: asset.referenceNote,
       expectedDyPct: asset.expectedDyPct !== null ? String(asset.expectedDyPct) : "",
       owned: asset.owned,
+      quantity: String(asset.quantity || 0),
+      manualValue: String(asset.manualValue || 0),
       notes: asset.notes,
     });
     setShowForm(true);
@@ -218,6 +314,8 @@ export function TargetPortfolioTab({
     if (!form.ticker.trim() || saving) return;
     setSaving(true);
     try {
+      const qty = Math.max(0, Number(form.quantity.replace(",", ".")) || 0);
+      const manualVal = Math.max(0, Number(form.manualValue.replace(",", ".")) || 0);
       const payload = {
         id: form.id,
         portfolioName: form.portfolioName.trim() || selectedPortfolio,
@@ -232,7 +330,9 @@ export function TargetPortfolioTab({
         expectedDyPct: form.expectedDyPct.trim()
           ? Number(form.expectedDyPct.replace(",", "."))
           : null,
-        owned: form.owned,
+        owned: form.owned || qty > 0 || manualVal > 0,
+        quantity: qty,
+        manualValue: manualVal,
         notes: form.notes.trim(),
       };
 
@@ -312,27 +412,27 @@ export function TargetPortfolioTab({
   }
 
   const contributionSummaryPrompt = useMemo(() => {
-    const topOpportunities = activeAssets
+    const topOpportunities = filteredAssets
+      .slice(0, 8)
       .map((a) => {
         const q = quotes[a.ticker];
         const below = Boolean(a.ceilingPrice && q && q.price <= a.ceilingPrice);
-        const alloc = totalWeight > 0 ? (contributionAmount * a.targetWeightPct) / totalWeight : 0;
-        return { a, q, below, alloc };
+        const alloc = allocationMap.get(a.id) || 0;
+        return `${a.ticker} (${a.pillar}, ${a.targetWeightPct}%, aporte ~${formatBRL(alloc)}${
+          q ? `, cotação ${formatBRL(q.price)}` : ""
+        }${below ? " · abaixo do teto" : ""})`;
       })
-      .slice(0, 8)
-      .map(
-        ({ a, q, below, alloc }) =>
-          `${a.ticker} (${a.pillar}, ${a.targetWeightPct}%, aporte ~${formatBRL(alloc)}${
-            q ? `, cotação ${formatBRL(q.price)}` : ""
-          }${below ? " · abaixo do teto" : ""})`
-      )
       .join("; ");
 
-    return `Tóquio, quero fazer um aporte de ${formatBRL(contributionAmount)} na minha Carteira Alvo "${selectedPortfolio}" (${activeAssets.length} ativos). Principais ativos: ${topOpportunities}. Considerando meu orçamento e o que já tenho em carteira (${activeAssets
-      .filter((a) => a.owned)
-      .map((a) => a.ticker)
-      .join(", ") || "começando agora"}), por quais ativos faz mais sentido começar esse aporte hoje?`;
-  }, [activeAssets, quotes, totalWeight, contributionAmount, selectedPortfolio]);
+    return `Tóquio, quero fazer um aporte de ${formatBRL(contributionAmount)} na minha Carteira Alvo "${selectedPortfolio}" (${
+      onlyBelowCeiling ? "filtrando só abaixo do preço-teto" : `${activeAssets.length} ativos`
+    }). Principais ativos: ${topOpportunities}. Considerando meu orçamento e o que já tenho em carteira (${
+      activeAssets
+        .filter((a) => a.owned)
+        .map((a) => a.ticker)
+        .join(", ") || "começando agora"
+    }), por quais ativos faz mais sentido começar esse aporte hoje?`;
+  }, [filteredAssets, activeAssets, quotes, allocationMap, contributionAmount, selectedPortfolio, onlyBelowCeiling]);
 
   return (
     <div className="space-y-5">
@@ -348,7 +448,7 @@ export function TargetPortfolioTab({
                 Minha Carteira Alvo (ARCA · Privada no Neon)
               </h2>
               <p className="text-[11px] text-[var(--muted)]">
-                Cotações ao vivo da B3 & Global · Preço-teto automático · Adicione, edite ou remova quando quiser
+                Cotações ao vivo da B3 & Global · Preço-teto automático · Posição real & Rebalanceamento
               </p>
             </div>
           </div>
@@ -424,7 +524,7 @@ export function TargetPortfolioTab({
             })}
           </div>
 
-          <div className="flex items-center gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-3 text-xs">
             <span className="text-[var(--muted)]">
               Soma dos pesos:{" "}
               <strong
@@ -443,11 +543,49 @@ export function TargetPortfolioTab({
           </div>
         </div>
 
+        {/* Real Position & Dividends Summary (when user has entered quantities/values) */}
+        {totalHeldValue > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="p-3 rounded-2xl bg-teal-500/10 border border-teal-500/25 flex items-center justify-between">
+              <div>
+                <p className="text-[11px] text-teal-400 font-medium">Patrimônio Real (Carteira)</p>
+                <p className="text-base font-bold tabular-nums">{formatBRL(totalHeldValue)}</p>
+              </div>
+              <Wallet className="w-4 h-4 text-teal-400" />
+            </div>
+            <div className="p-3 rounded-2xl bg-[var(--bg)] border border-[var(--border)] flex items-center justify-between">
+              <div>
+                <p className="text-[11px] text-[var(--muted)]">Dividendos Estimados / Ano</p>
+                <p className="text-base font-bold tabular-nums text-cyan-400">
+                  {formatBRL(estimatedAnnualDividends)}
+                </p>
+              </div>
+              <Coins className="w-4 h-4 text-cyan-400" />
+            </div>
+            <div className="p-3 rounded-2xl bg-[var(--bg)] border border-[var(--border)] flex items-center justify-between">
+              <div>
+                <p className="text-[11px] text-[var(--muted)]">Média Mensal de Proventos</p>
+                <p className="text-base font-bold tabular-nums text-teal-400">
+                  {formatBRL(estimatedAnnualDividends / 12)}/mês
+                </p>
+              </div>
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 font-semibold">
+                Rebalanceamento ativo
+              </span>
+            </div>
+          </div>
+        )}
+
         {/* 4 ARCA Pillar Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {PILLARS.map((pillar) => {
             const info = pillarTotals[pillar];
             const active = selectedPillar === pillar;
+            const actualPct = totalHeldValue > 0 ? (info.held / totalHeldValue) * 100 : null;
+            const pillarAlloc = filteredAssets
+              .filter((a) => a.pillar === pillar)
+              .reduce((sum, a) => sum + (allocationMap.get(a.id) || 0), 0);
+
             return (
               <button
                 key={pillar}
@@ -468,14 +606,16 @@ export function TargetPortfolioTab({
                     {info.count} ativo(s)
                   </span>
                 </div>
-                <p className="text-lg font-bold tabular-nums mt-2">
-                  {info.weight.toFixed(1)}%
-                </p>
-                <p className="text-[11px] text-[var(--muted)] tabular-nums">
-                  Aporte:{" "}
-                  {formatBRL(
-                    totalWeight > 0 ? (contributionAmount * info.weight) / totalWeight : 0
+                <div className="flex items-baseline gap-2 mt-2">
+                  <p className="text-lg font-bold tabular-nums">{info.weight.toFixed(1)}%</p>
+                  {actualPct !== null && (
+                    <span className="text-[11px] text-teal-400 tabular-nums">
+                      (atual {actualPct.toFixed(1)}%)
+                    </span>
                   )}
+                </div>
+                <p className="text-[11px] text-[var(--muted)] tabular-nums">
+                  Aporte: {formatBRL(pillarAlloc)}
                 </p>
               </button>
             );
@@ -599,6 +739,30 @@ export function TargetPortfolioTab({
                 className="w-full px-3 py-2 rounded-xl bg-[var(--bg)] border border-[var(--border)] tabular-nums"
               />
             </label>
+            <label className="space-y-1">
+              <span className="text-[var(--muted)]">Qtd. Cotas / Ações (opcional)</span>
+              <input
+                type="number"
+                step="any"
+                min="0"
+                value={form.quantity}
+                onChange={(e) => setForm({ ...form, quantity: e.target.value })}
+                placeholder="Ex.: 50"
+                className="w-full px-3 py-2 rounded-xl bg-[var(--bg)] border border-[var(--border)] tabular-nums"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[var(--muted)]">Valor Investido Manual (R$, Renda Fixa)</span>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={form.manualValue}
+                onChange={(e) => setForm({ ...form, manualValue: e.target.value })}
+                placeholder="Ex.: 500"
+                className="w-full px-3 py-2 rounded-xl bg-[var(--bg)] border border-[var(--border)] tabular-nums"
+              />
+            </label>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -633,44 +797,71 @@ export function TargetPortfolioTab({
         </form>
       )}
 
-      {/* Aporte Inteligente Bar */}
-      <div className="card-surface p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-cyan-400">
-            <Wallet className="w-4 h-4" />
-            <span>Simular Aporte de Hoje:</span>
+      {/* Aporte Inteligente + Search & Sort Bar */}
+      <div className="card-surface p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2 text-xs font-semibold text-cyan-400">
+              <Wallet className="w-4 h-4" />
+              <span>Simular Aporte de Hoje:</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-[var(--muted)]">R$</span>
+              <input
+                type="number"
+                min={50}
+                step={50}
+                value={contributionAmount}
+                onChange={(e) =>
+                  setContributionAmount(Math.max(0, Number(e.target.value || 0)))
+                }
+                className="w-28 px-3 py-1.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-sm font-bold tabular-nums focus:outline-none focus:border-cyan-400"
+              />
+            </div>
+            <label className="inline-flex items-center gap-1.5 text-xs text-[var(--muted)] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={onlyBelowCeiling}
+                onChange={(e) => setOnlyBelowCeiling(e.target.checked)}
+                className="accent-teal-400 cursor-pointer"
+              />
+              Só abaixo do preço-teto (100% redistribuído)
+            </label>
           </div>
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs text-[var(--muted)]">R$</span>
-            <input
-              type="number"
-              min={50}
-              step={50}
-              value={contributionAmount}
-              onChange={(e) =>
-                setContributionAmount(Math.max(0, Number(e.target.value || 0)))
-              }
-              className="w-28 px-3 py-1.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-sm font-bold tabular-nums focus:outline-none focus:border-cyan-400"
-            />
-          </div>
-          <label className="inline-flex items-center gap-1.5 text-xs text-[var(--muted)] cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={onlyBelowCeiling}
-              onChange={(e) => setOnlyBelowCeiling(e.target.checked)}
-              className="accent-teal-400 cursor-pointer"
-            />
-            Só abaixo do preço-teto
-          </label>
+
+          <button
+            onClick={() => onAskToquio(contributionSummaryPrompt)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 border border-[var(--border)] hover:border-cyan-500/40 hover:text-cyan-400 text-xs font-semibold transition cursor-pointer"
+          >
+            <MessageSquareText className="w-3.5 h-3.5" />
+            Discutir aporte no Chat com a Tóquio
+          </button>
         </div>
 
-        <button
-          onClick={() => onAskToquio(contributionSummaryPrompt)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 border border-[var(--border)] hover:border-cyan-500/40 hover:text-cyan-400 text-xs font-semibold transition cursor-pointer"
-        >
-          <MessageSquareText className="w-3.5 h-3.5" />
-          Discutir aporte no Chat com a Tóquio
-        </button>
+        {/* Search & Sort Row */}
+        <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-[var(--border)]">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="w-3.5 h-3.5 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar ativo (ex.: KEPL3, Logística, IPCA, WRLD11)..."
+              className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-xs focus:outline-none focus:border-cyan-400"
+            />
+          </div>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as SortKey)}
+            className="px-3 py-1.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-xs focus:outline-none focus:border-cyan-400"
+          >
+            <option value="weight">Ordenar: Maior peso (%)</option>
+            <option value="discount">Ordenar: Maior desconto no teto</option>
+            <option value="dy">Ordenar: Maior DY estimado</option>
+            <option value="owned">Ordenar: Em carteira primeiro</option>
+            <option value="az">Ordenar: A–Z</option>
+          </select>
+        </div>
       </div>
 
       {/* Assets List */}
@@ -690,10 +881,8 @@ export function TargetPortfolioTab({
           <div className="divide-y divide-[var(--border)]">
             {filteredAssets.map((asset) => {
               const q = quotes[asset.ticker];
-              const suggestedAlloc =
-                totalWeight > 0
-                  ? (contributionAmount * asset.targetWeightPct) / totalWeight
-                  : 0;
+              const suggestedAlloc = allocationMap.get(asset.id) || 0;
+              const heldValue = getAssetHeldValue(asset);
 
               let statusBadge: React.ReactNode = null;
               if (asset.referenceNote.toLowerCase().includes("revis")) {
@@ -761,20 +950,25 @@ export function TargetPortfolioTab({
                       {asset.ceilingPrice !== null
                         ? ` · Teto: ${formatBRL(asset.ceilingPrice)}`
                         : ""}
+                      {heldValue > 0
+                        ? ` · Posição: ${formatBRL(heldValue)}${
+                            asset.quantity > 0 ? ` (${asset.quantity} un.)` : ""
+                          }`
+                        : ""}
                     </p>
                   </div>
 
-                  {/* Right: Live Quote + Suggested Contribution + Actions */}
-                  <div className="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-end gap-4 shrink-0">
+                  {/* Right: Live Quote + Suggested Contribution (visible on mobile & desktop!) + Actions */}
+                  <div className="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-end gap-3 sm:gap-4 shrink-0">
                     <div className="text-left sm:text-right">
                       <p className="text-sm font-bold tabular-nums whitespace-nowrap">
                         {q
                           ? q.currency === "USD"
                             ? `US$ ${q.price.toFixed(2)}`
                             : formatBRL(q.price)
-                          : asset.ceilingPrice
-                            ? "—"
-                            : "Renda Fixa"}
+                          : asset.pillar === "Renda Fixa"
+                            ? "Renda Fixa"
+                            : "—"}
                       </p>
                       {q?.changePct !== null && q?.changePct !== undefined ? (
                         <span
@@ -791,20 +985,18 @@ export function TargetPortfolioTab({
                           {q.changePct.toFixed(2)}%
                         </span>
                       ) : (
-                        <span className="text-[11px] text-[var(--muted)] tabular-nums">
-                          Aporte: {formatBRL(suggestedAlloc)}
+                        <span className="text-[11px] text-[var(--muted)]">
+                          {asset.pillar === "Renda Fixa" ? "Taxa / P/VP" : "Cotação indisponível"}
                         </span>
                       )}
                     </div>
 
-                    {q && (
-                      <div className="hidden md:block text-right">
-                        <p className="text-[10px] text-[var(--muted)]">Aporte sugerido</p>
-                        <p className="text-xs font-semibold text-cyan-400 tabular-nums whitespace-nowrap">
-                          {formatBRL(suggestedAlloc)}
-                        </p>
-                      </div>
-                    )}
+                    <div className="text-left sm:text-right">
+                      <p className="text-[10px] text-[var(--muted)]">Aporte sugerido</p>
+                      <p className="text-xs font-semibold text-cyan-400 tabular-nums whitespace-nowrap">
+                        {formatBRL(suggestedAlloc)}
+                      </p>
+                    </div>
 
                     <div className="flex items-center gap-1">
                       {asset.tvSymbol && (
