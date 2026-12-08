@@ -4,18 +4,17 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownRight,
   ArrowUpRight,
-  Calculator,
   LineChart,
   MessageSquareText,
   Plus,
   RefreshCw,
-  Sparkles,
   Star,
   TrendingUp,
   X,
 } from "lucide-react";
 import { formatBRL } from "@/lib/format";
 import type { FinancialSnapshot, MarketMacroData, WatchlistItem } from "@/lib/types";
+import { InvestmentCalculator } from "./InvestmentCalculator";
 
 interface MarketTabProps {
   snapshot: FinancialSnapshot;
@@ -93,54 +92,6 @@ const TradingViewEmbed = memo(function TradingViewEmbed({
   );
 });
 
-function simulateMonthsToGoal(
-  currentAmount: number,
-  targetAmount: number,
-  monthlyContribution: number,
-  annualRatePct: number,
-  netTaxFactor = 0.85 // 15% IR de longo prazo sobre o rendimento
-): { months: number; totalInvested: number; totalInterest: number; capped: boolean } {
-  const remaining = Math.max(0, targetAmount - currentAmount);
-  if (remaining <= 0) {
-    return { months: 0, totalInvested: 0, totalInterest: 0, capped: false };
-  }
-  if (monthlyContribution <= 0 && annualRatePct <= 0) {
-    return { months: 600, totalInvested: 0, totalInterest: 0, capped: true };
-  }
-
-  const monthlyGross = Math.pow(1 + annualRatePct / 100, 1 / 12) - 1;
-  const monthlyNet = monthlyGross * netTaxFactor;
-
-  let balance = currentAmount;
-  let contributed = 0;
-  let months = 0;
-  const MAX_MONTHS = 600; // 50 years cap
-
-  while (balance < targetAmount && months < MAX_MONTHS) {
-    balance = balance * (1 + monthlyNet) + monthlyContribution;
-    contributed += monthlyContribution;
-    months += 1;
-  }
-
-  const totalInterest = Math.max(0, balance - currentAmount - contributed);
-  return {
-    months,
-    totalInvested: contributed,
-    totalInterest,
-    capped: months >= MAX_MONTHS && balance < targetAmount,
-  };
-}
-
-function formatMonthsLabel(months: number, capped: boolean): string {
-  if (capped) return "+50 anos";
-  if (months <= 0) return "Meta atingida!";
-  const years = Math.floor(months / 12);
-  const rem = months % 12;
-  if (years === 0) return `${rem} ${rem === 1 ? "mês" : "meses"}`;
-  if (rem === 0) return `${years} ${years === 1 ? "ano" : "anos"}`;
-  return `${years}a ${rem}m`;
-}
-
 export function MarketTab({ snapshot, lightMode, onAskToquio }: MarketTabProps) {
   const [macro, setMacro] = useState<MarketMacroData | null>(null);
   const [macroLoading, setMacroLoading] = useState(true);
@@ -154,15 +105,6 @@ export function MarketTab({ snapshot, lightMode, onAskToquio }: MarketTabProps) 
   const [newLabel, setNewLabel] = useState("");
   const [newCategory, setNewCategory] = useState<WatchlistItem["category"]>("Ações BR");
   const [savingAsset, setSavingAsset] = useState(false);
-
-  // Simulator state
-  const [selectedGoalId, setSelectedGoalId] = useState<string>(
-    snapshot.goals[0]?.id || "custom"
-  );
-  const [customTarget, setCustomTarget] = useState<number>(30000);
-  const [customCurrent, setCustomCurrent] = useState<number>(2000);
-  const [monthlyDeposit, setMonthlyDeposit] = useState<number>(1000);
-  const [cdiPercent, setCdiPercent] = useState<number>(100);
 
   const loadMacro = useCallback(async (force = false) => {
     setMacroLoading(true);
@@ -344,30 +286,6 @@ export function MarketTab({ snapshot, lightMode, onAskToquio }: MarketTabProps) 
     }),
     [tvTheme, lightMode]
   );
-
-  // Simulator calculation
-  const activeGoal = snapshot.goals.find((g) => g.id === selectedGoalId) || null;
-  const simTarget = activeGoal ? activeGoal.targetAmount : customTarget;
-  const simCurrent = activeGoal ? activeGoal.currentAmount : customCurrent;
-  const baseCdiRate = macro?.cdi?.value ?? 13.65;
-  const effectiveAnnualRate = (baseCdiRate * cdiPercent) / 100;
-
-  const noYieldSim = useMemo(
-    () => simulateMonthsToGoal(simCurrent, simTarget, monthlyDeposit, 0, 1),
-    [simCurrent, simTarget, monthlyDeposit]
-  );
-  const cdiSim = useMemo(
-    () =>
-      simulateMonthsToGoal(
-        simCurrent,
-        simTarget,
-        monthlyDeposit,
-        effectiveAnnualRate,
-        0.85
-      ),
-    [simCurrent, simTarget, monthlyDeposit, effectiveAnnualRate]
-  );
-  const monthsSaved = Math.max(0, noYieldSim.months - cdiSim.months);
 
   function renderChangeBadge(pct: number | null | undefined) {
     if (pct === null || pct === undefined) return null;
@@ -625,191 +543,29 @@ export function MarketTab({ snapshot, lightMode, onAskToquio }: MarketTabProps) 
         </div>
       </div>
 
-      {/* 4. Bottom Grid: Market Overview + Simulador de Meta com CDI Real */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* TradingView Market Overview */}
-        <div className="card-surface p-4 sm:p-5 space-y-3">
-          <div className="flex items-center gap-2">
-            <LineChart className="w-4 h-4 text-teal-400" />
-            <div>
-              <h3 className="text-sm font-semibold">Resumo de Mercado</h3>
-              <p className="text-[11px] text-[var(--muted)]">
-                Índices, ações brasileiras, cripto e câmbio via TradingView
-              </p>
-            </div>
+      {/* 4. Calculadora Profissional do Investidor (Full Width) */}
+      <InvestmentCalculator
+        snapshot={snapshot}
+        macro={macro}
+        onAskToquio={onAskToquio}
+      />
+
+      {/* 5. TradingView Market Overview (Full Width) */}
+      <div className="card-surface p-4 sm:p-5 space-y-3">
+        <div className="flex items-center gap-2">
+          <LineChart className="w-4 h-4 text-teal-400" />
+          <div>
+            <h3 className="text-sm font-semibold">Resumo de Mercado</h3>
+            <p className="text-[11px] text-[var(--muted)]">
+              Índices, ações brasileiras, cripto e câmbio via TradingView
+            </p>
           </div>
-          <TradingViewEmbed
-            scriptUrl="https://s3.tradingview.com/external-embedding/embed-widget-market-overview.js"
-            config={overviewConfig}
-            minHeight={440}
-          />
         </div>
-
-        {/* Simulador de Meta com CDI Real */}
-        <div className="card-surface p-4 sm:p-5 flex flex-col justify-between gap-4">
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Calculator className="w-4 h-4 text-cyan-400" />
-                <div>
-                  <h3 className="text-sm font-semibold">Simulador de Meta com CDI Real</h3>
-                  <p className="text-[11px] text-[var(--muted)]">
-                    Compare guardar parado vs. rendendo no CDI atual ({baseCdiRate.toFixed(2)}% a.a.)
-                  </p>
-                </div>
-              </div>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-500/10 border border-teal-500/30 text-teal-400 font-medium">
-                IR 15% incluso
-              </span>
-            </div>
-
-            {/* Goal selector */}
-            <div className="space-y-1.5">
-              <label className="text-xs text-[var(--muted)]">Escolha uma meta sua</label>
-              <select
-                value={selectedGoalId}
-                onChange={(e) => setSelectedGoalId(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-xs font-medium focus:outline-none focus:border-cyan-400"
-              >
-                {snapshot.goals.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name} ({formatBRL(g.currentAmount)} / {formatBRL(g.targetAmount)})
-                  </option>
-                ))}
-                <option value="custom">Meta personalizada</option>
-              </select>
-            </div>
-
-            {selectedGoalId === "custom" && (
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-[11px] text-[var(--muted)]">Já tenho (R$)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={100}
-                    value={customCurrent}
-                    onChange={(e) => setCustomCurrent(Math.max(0, Number(e.target.value || 0)))}
-                    className="w-full px-3 py-2 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-xs tabular-nums"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] text-[var(--muted)]">Objetivo (R$)</label>
-                  <input
-                    type="number"
-                    min={100}
-                    step={500}
-                    value={customTarget}
-                    onChange={(e) => setCustomTarget(Math.max(100, Number(e.target.value || 0)))}
-                    className="w-full px-3 py-2 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-xs tabular-nums"
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Monthly deposit + CDI % */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs text-[var(--muted)]">Aporte mensal (R$)</label>
-                <input
-                  type="number"
-                  min={50}
-                  step={50}
-                  value={monthlyDeposit}
-                  onChange={(e) =>
-                    setMonthlyDeposit(Math.max(0, Number(e.target.value || 0)))
-                  }
-                  className="w-full px-3 py-2 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-sm font-semibold tabular-nums focus:outline-none focus:border-cyan-400"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs text-[var(--muted)]">Rendimento (% do CDI)</label>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {[100, 105, 110].map((pct) => (
-                    <button
-                      key={pct}
-                      onClick={() => setCdiPercent(pct)}
-                      className={`py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                        cdiPercent === pct
-                          ? "bg-cyan-500/15 border-cyan-500/40 text-cyan-400"
-                          : "bg-[var(--bg)] border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)]"
-                      }`}
-                    >
-                      {pct}%
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Comparison Cards */}
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <div className="p-3.5 rounded-2xl bg-[var(--bg)] border border-[var(--border)] space-y-1">
-                <p className="text-[11px] text-[var(--muted)]">Parado na conta (0%)</p>
-                <p className="text-lg font-bold tabular-nums">
-                  {formatMonthsLabel(noYieldSim.months, noYieldSim.capped)}
-                </p>
-                <p className="text-[11px] text-[var(--muted)] tabular-nums">
-                  Falta: {formatBRL(Math.max(0, simTarget - simCurrent))}
-                </p>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-teal-500/10 border border-teal-500/30 space-y-1">
-                <p className="text-[11px] text-teal-400 font-medium">
-                  Rendendo {cdiPercent}% do CDI
-                </p>
-                <p className="text-lg font-bold tabular-nums text-teal-400">
-                  {formatMonthsLabel(cdiSim.months, cdiSim.capped)}
-                </p>
-                <p className="text-[11px] text-[var(--muted)] tabular-nums">
-                  Juros ganhos: +{formatBRL(cdiSim.totalInterest)}
-                </p>
-              </div>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-cyan-500/10 border border-cyan-500/25 flex items-start gap-2.5 text-xs">
-              <Sparkles className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
-              <p className="leading-relaxed">
-                {monthsSaved > 0 ? (
-                  <>
-                    Investindo em renda fixa a <strong>{cdiPercent}% do CDI</strong> (
-                    {effectiveAnnualRate.toFixed(2)}% a.a.), você chega na sua meta{" "}
-                    <strong className="text-cyan-400">
-                      {monthsSaved} {monthsSaved === 1 ? "mês" : "meses"} antes
-                    </strong>{" "}
-                    e ganha cerca de{" "}
-                    <strong className="text-teal-400">
-                      {formatBRL(cdiSim.totalInterest)}
-                    </strong>{" "}
-                    só de juros compostos!
-                  </>
-                ) : (
-                  <>
-                    Com aporte de <strong>{formatBRL(monthlyDeposit)}/mês</strong>, o rendimento
-                    de <strong>{cdiPercent}% do CDI</strong> já gera cerca de{" "}
-                    <strong className="text-teal-400">
-                      {formatBRL(cdiSim.totalInterest)}
-                    </strong>{" "}
-                    em juros líquidos até bater a meta.
-                  </>
-                )}
-              </p>
-            </div>
-          </div>
-
-          <button
-            onClick={() =>
-              onAskToquio(
-                `Tóquio, simulei minha meta "${activeGoal?.name || "Meta personalizada"}" (${formatBRL(simTarget)}) com aportes de ${formatBRL(monthlyDeposit)}/mês a ${cdiPercent}% do CDI (Selic atual de ${macro?.selic?.value?.toFixed(2) ?? "14"}%). Olhando meu fluxo de caixa livre e meus gastos atuais, esse aporte mensal cabe com folga?`
-              )
-            }
-            className="w-full py-2.5 rounded-xl bg-white/5 border border-[var(--border)] hover:border-cyan-500/40 hover:text-cyan-400 text-xs font-semibold transition cursor-pointer inline-flex items-center justify-center gap-2"
-          >
-            <MessageSquareText className="w-3.5 h-3.5" />
-            Validar esse plano no Chat com a Tóquio
-          </button>
-        </div>
+        <TradingViewEmbed
+          scriptUrl="https://s3.tradingview.com/external-embedding/embed-widget-market-overview.js"
+          config={overviewConfig}
+          minHeight={440}
+        />
       </div>
     </div>
   );
