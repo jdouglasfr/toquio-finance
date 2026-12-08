@@ -1,18 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownRight,
   ArrowUpRight,
   Briefcase,
   Check,
   CheckCircle2,
+  Download,
   Edit3,
   LineChart,
   MessageSquareText,
   Plus,
   RefreshCw,
   Trash2,
+  Upload,
   Wallet,
   X,
 } from "lucide-react";
@@ -82,6 +84,8 @@ export function TargetPortfolioTab({
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<AssetFormState>(() => EMPTY_FORM("Enxuta"));
   const [saving, setSaving] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   const loadQuotesFor = useCallback(async (list: TargetPortfolioAsset[]) => {
     const tickers = Array.from(
@@ -273,6 +277,40 @@ export function TargetPortfolioTab({
     });
   }
 
+  function handleExportJson() {
+    const blob = new Blob([JSON.stringify(assets, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "toquio-carteira-alvo.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleImportJson(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || importing) return;
+    setImporting(true);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as unknown;
+      if (!Array.isArray(parsed)) return;
+      const res = await fetch("/api/portfolio", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(parsed),
+      });
+      if (res.ok) {
+        await loadPortfolio();
+      }
+    } finally {
+      setImporting(false);
+    }
+  }
+
   const contributionSummaryPrompt = useMemo(() => {
     const topOpportunities = activeAssets
       .map((a) => {
@@ -316,6 +354,32 @@ export function TargetPortfolioTab({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={(e) => void handleImportJson(e)}
+              className="hidden"
+            />
+            <button
+              onClick={() => importInputRef.current?.click()}
+              disabled={importing}
+              title="Importar ativos de um arquivo JSON"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 border border-[var(--border)] text-xs text-[var(--muted)] hover:text-cyan-400 transition cursor-pointer disabled:opacity-50"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              {importing ? "Importando..." : "Importar JSON"}
+            </button>
+            {assets.length > 0 && (
+              <button
+                onClick={handleExportJson}
+                title="Exportar backup da Carteira Alvo em JSON"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 border border-[var(--border)] text-xs text-[var(--muted)] hover:text-teal-400 transition cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Backup
+              </button>
+            )}
             <button
               onClick={() => void loadQuotesFor(activeAssets)}
               disabled={quotesLoading}

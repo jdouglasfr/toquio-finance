@@ -33,39 +33,65 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
   }
   try {
-    const b = (await req.json()) as Record<string, unknown>;
-    const ticker = String(b.ticker || "").trim().toUpperCase();
-    const name = String(b.name || ticker).trim();
-    if (!ticker) {
+    const raw = (await req.json()) as unknown;
+
+    const normalizeOne = (b: Record<string, unknown>) => {
+      const ticker = String(b.ticker || "").trim().toUpperCase();
+      const name = String(b.name || ticker).trim();
+      if (!ticker) return null;
+      const pillar: PortfolioPillar = ALLOWED_PILLARS.includes(b.pillar as PortfolioPillar)
+        ? (b.pillar as PortfolioPillar)
+        : "Ações";
+
+      const ceilingPrice =
+        b.ceilingPrice !== undefined &&
+        b.ceilingPrice !== null &&
+        String(b.ceilingPrice).trim() !== ""
+          ? Number(b.ceilingPrice)
+          : null;
+      const expectedDyPct =
+        b.expectedDyPct !== undefined &&
+        b.expectedDyPct !== null &&
+        String(b.expectedDyPct).trim() !== ""
+          ? Number(b.expectedDyPct)
+          : null;
+
+      return {
+        portfolioName: String(b.portfolioName || "Enxuta").trim(),
+        pillar,
+        ticker,
+        name,
+        targetWeightPct: Math.max(0, Number(b.targetWeightPct || 0)),
+        ceilingPrice:
+          ceilingPrice !== null && Number.isFinite(ceilingPrice) ? ceilingPrice : null,
+        referenceNote: String(b.referenceNote || "").trim(),
+        expectedDyPct:
+          expectedDyPct !== null && Number.isFinite(expectedDyPct) ? expectedDyPct : null,
+        tvSymbol: String(b.tvSymbol || "").trim() || inferTvSymbol(ticker, pillar),
+        owned: Boolean(b.owned),
+        notes: String(b.notes || "").trim(),
+      };
+    };
+
+    if (Array.isArray(raw)) {
+      const normalized = raw
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
+        .map(normalizeOne)
+        .filter((x): x is NonNullable<typeof x> => x !== null)
+        .slice(0, 120);
+
+      const created = [];
+      for (const item of normalized) {
+        created.push(await createTargetPortfolioAsset(item));
+      }
+      return NextResponse.json({ imported: created.length, items: created }, { status: 201 });
+    }
+
+    const single = normalizeOne((raw || {}) as Record<string, unknown>);
+    if (!single) {
       return NextResponse.json({ error: "Ticker ou código obrigatório." }, { status: 400 });
     }
-    const pillar: PortfolioPillar = ALLOWED_PILLARS.includes(b.pillar as PortfolioPillar)
-      ? (b.pillar as PortfolioPillar)
-      : "Ações";
-
-    const ceilingPrice =
-      b.ceilingPrice !== undefined && b.ceilingPrice !== null && String(b.ceilingPrice).trim() !== ""
-        ? Number(b.ceilingPrice)
-        : null;
-    const expectedDyPct =
-      b.expectedDyPct !== undefined && b.expectedDyPct !== null && String(b.expectedDyPct).trim() !== ""
-        ? Number(b.expectedDyPct)
-        : null;
-
-    const item = await createTargetPortfolioAsset({
-      portfolioName: String(b.portfolioName || "Enxuta").trim(),
-      pillar,
-      ticker,
-      name,
-      targetWeightPct: Math.max(0, Number(b.targetWeightPct || 0)),
-      ceilingPrice: ceilingPrice !== null && Number.isFinite(ceilingPrice) ? ceilingPrice : null,
-      referenceNote: String(b.referenceNote || "").trim(),
-      expectedDyPct:
-        expectedDyPct !== null && Number.isFinite(expectedDyPct) ? expectedDyPct : null,
-      tvSymbol: String(b.tvSymbol || "").trim() || inferTvSymbol(ticker, pillar),
-      owned: Boolean(b.owned),
-      notes: String(b.notes || "").trim(),
-    });
+    const item = await createTargetPortfolioAsset(single);
     return NextResponse.json(item, { status: 201 });
   } catch (err) {
     return NextResponse.json({ error: (err as Error).message }, { status: 400 });
